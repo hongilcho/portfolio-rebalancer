@@ -130,6 +130,15 @@ def _setup(c,pid,request):
         source_cycle=c.fetchone()
         if not source_cycle or source_cycle['status']!='CLOSED':raise ValueError('종료한 투자에서 만든 회수 계획을 선택해주세요.')
     for row in existing: quantities[row['line_no']]=quantities.get(row['line_no'],0)+float(row['quantity'])
+    c.execute('SELECT allocation_policy FROM portfolios WHERE id=%s', (pid,))
+    current_policy = c.fetchone()['allocation_policy']
+    if current_policy and plan['payload'].get('plan_type')!='CASH_RETURN':
+        from logic.asset_allocation import validate_plan
+        if plan['payload'].get('allocation_snapshot') != current_policy:
+            raise ValueError('자산군 설정이 변경됐습니다. 최신 설정으로 새 계획을 만들어주세요.')
+        if plan['payload'].get('include_deposits') is True:
+            raise ValueError('예금을 제외한 자산군 기준으로 새 계획을 만들어주세요.')
+        validate_plan(current_policy, plan['payload']['trade_plan'])
     steps=build_steps(plan['payload'],accounts,assets,request,quantities)
     budget=plan_budget(plan['payload'])
     snapshot=dict(accounts=[{key:a.get(key) for key in ('id','deposit_krw','deposit_usd')} for a in accounts],

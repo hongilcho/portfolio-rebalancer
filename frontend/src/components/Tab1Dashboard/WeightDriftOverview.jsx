@@ -3,8 +3,8 @@ import { sortInvestmentAssets } from '../../utils/assetClasses';
 
 const percent = value => value != null && Number.isFinite(Number(value)) ? `${Number(value).toFixed(1)}%` : '—';
 
-export default function WeightDriftOverview({ items = [], scaleMax }) {
-  const rows = sortInvestmentAssets(items);
+export default function WeightDriftOverview({ items = [], scaleMax, preserveOrder=false }) {
+  const rows = preserveOrder ? items : sortInvestmentAssets(items);
   const scale = Math.max(1, Number(scaleMax) || 0,
     ...rows.map(item => Math.abs(Number(item.drift_pct)) || 0));
 

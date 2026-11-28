@@ -344,6 +344,10 @@ export default function App() {
 
                 {activeTab === 'tab2' && (
                   <WeightsTab
+                    key={currentPortfolioId}
+                    portfolioId={currentPortfolioId}
+                    portfolioName={portfolios.find(p=>p.id===currentPortfolioId)?.name}
+                    allocationPolicy={portfolios.find(p=>p.id===currentPortfolioId)?.allocation_policy}
                     assets={assets}
                     accounts={accounts}
                     onSaved={reloadAfterSave}
@@ -352,6 +356,7 @@ export default function App() {
 
                 {activeTab === 'tab3' && (
                   <RebalanceTab
+                    groupMode={Boolean(portfolios.find(p=>p.id===currentPortfolioId)?.allocation_policy?.version)}
                     key={currentPortfolioId}
                     onRefresh={() => loadAllData(true, currentPortfolioId)}
                     currentPortfolioId={currentPortfolioId}

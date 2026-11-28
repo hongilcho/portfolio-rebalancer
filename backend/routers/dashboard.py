@@ -61,7 +61,8 @@ def get_dashboard_bundle(portfolio_id: str = "default", force_refresh: bool = Fa
         usd_krw=usd_krw,
         price_data=prices,
         all_trades=all_trades,
-        all_openings=batch_data.get('realized_openings',[])
+        all_openings=batch_data.get('realized_openings',[]),
+        allocation_policy=next((p.get('allocation_policy') for p in portfolios if p['id']==portfolio_id), None)
     )
     dash['market_status'] = {'prices': market_service.request_status(), 'dividends': get_dividend_status()}
 
@@ -93,7 +94,8 @@ def get_dashboard_summary(
     usd_krw: Optional[float] = None,
     all_trades: Optional[List[Dict[str, Any]]] = None,
     price_data: Optional[List[Dict[str, Any]]] = None,
-    all_openings: Optional[List[Dict[str, Any]]] = None
+    all_openings: Optional[List[Dict[str, Any]]] = None,
+    allocation_policy: Optional[dict] = None
 ):
     """
     포트폴리오 대시보드 종합 데이터 집계 API (portfolio_id 기준 필터링)
@@ -103,6 +105,8 @@ def get_dashboard_summary(
     if accounts is None or assets is None or all_holdings is None:
         batch_data = get_overview_batch_data(portfolio_id=portfolio_id)
         prepare_dividend_cache(batch_data)
+        allocation_policy = next((p.get('allocation_policy') for p in batch_data.get('portfolios',[])
+                                  if p['id']==portfolio_id), None)
         all_accounts = batch_data.get("accounts", [])
         all_assets = batch_data.get("assets", [])
         if all_openings is None:all_openings=batch_data.get('realized_openings',[])
@@ -126,10 +130,10 @@ def get_dashboard_summary(
         usd_krw = market_service.usd_krw
 
     inputs = index_valuation_inputs(all_holdings, all_trades, price_data,all_openings or [])
-    return build_dashboard_summary(accounts, assets, inputs, price_map, usd_krw)
+    return build_dashboard_summary(accounts, assets, inputs, price_map, usd_krw, allocation_policy)
 
 
-def build_dashboard_summary(accounts, assets, inputs, price_map, usd_krw):
+def build_dashboard_summary(accounts, assets, inputs, price_map, usd_krw, allocation_policy=None):
     """Internal adapter shared by single-portfolio and overview routes."""
     result = evaluate_portfolio(
         accounts, assets, inputs, price_map, usd_krw,
@@ -145,6 +149,17 @@ def build_dashboard_summary(accounts, assets, inputs, price_map, usd_krw):
     holdings=[h for aid,rows in inputs.holdings_by_account.items() if aid in aids for h in rows if str(h['asset_id']) in sids]
     baselines=[p for p in inputs.realized_openings if p['account_id'] in aids and p['asset_id'] in sids]
     report=calculate(history,holdings,baselines=baselines)
+    if allocation_policy:
+        from logic.asset_allocation import summary, values, normalize
+        allocation_values = values(assets, holdings, price_map)
+        result['allocation'] = summary(allocation_policy, assets, allocation_values, accounts, usd_krw)
+        allocation_policy = normalize(allocation_policy)
+        for row in result['stock_assets']:
+            assignment = allocation_policy['assignments'].get(str(row['asset_id']), {})
+            row['allocation_group_id'] = assignment.get('group_id')
+            row['allocation_trade_status'] = '매수 가능' if assignment.get('allow_buy') else '기존 보유'
+            row['target_weight_pct'] = None
+            row['drift_pct'] = None
     result['realized_summary']=report['summary']
     from logic.realized_presentation import recent_sales
     result['realized_recent_sales']=recent_sales(report,accounts,assets)

@@ -10,7 +10,7 @@ export default function PlanSave({portfolioId,result,onStartInvestment,onSaved})
     if(saving.current || saved || !name.trim())return;
     saving.current=true;setBusy(true);setError('');
     try {
-      const response=await api.savePlan(portfolioId,{...result.inputs,name:name.trim(),trade_plan:result.trade_plan,transfer_plan:result.transfer_plan || []});
+      const response=await api.savePlan(portfolioId,{...result.inputs,name:name.trim(),trade_plan:result.trade_plan,transfer_plan:result.transfer_plan || [],...(result.allocation_snapshot?{allocation_snapshot:result.allocation_snapshot}:{})});
       setSaved({id:response.id,name:name.trim()});onSaved?.();
     } catch(e){setError(e.message);} finally{setBusy(false);saving.current=false;}
   };

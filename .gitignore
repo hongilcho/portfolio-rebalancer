@@ -38,3 +38,4 @@ frontend/dev/holding-history/synthetic.json
 # OS generated files
 .DS_Store
 Thumbs.db
+frontend/dev/asset-allocation-current/

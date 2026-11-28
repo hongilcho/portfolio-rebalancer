@@ -11,7 +11,7 @@
 """
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 
 from data.data_manager import (
@@ -121,3 +121,15 @@ def get_all_portfolios_overview(include_crypto: bool = Query(True), force_refres
         **({'crypto': get_crypto_status()} if include_crypto else {}),
     }
     return result
+
+
+class AllocationRequest(BaseModel):
+    policy: dict
+    expected_revision: int = Field(default=0, ge=0)
+
+
+@router.put('/{portfolio_id}/allocation')
+def save_allocation(portfolio_id: str, req: AllocationRequest):
+    from backend.routers.plans import perform
+    from data.repositories.allocations import save
+    return {'policy': perform(save, portfolio_id, req.policy, req.expected_revision)}

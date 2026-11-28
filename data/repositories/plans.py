@@ -20,6 +20,18 @@ def save(ctx, pid, name, payload):
         c.execute('SELECT id FROM assets WHERE portfolio_id=%s', (pid,))
         assets = {r[0] for r in c.fetchall()}
         validate_lines(payload['trade_plan'], accounts, assets)
+        c.execute('SELECT allocation_policy FROM portfolios WHERE id=%s FOR UPDATE', (pid,))
+        current = c.fetchone()[0] or {}
+        allocation_snapshot = payload.get('allocation_snapshot')
+        if current:
+            from logic.asset_allocation import validate_plan
+            if allocation_snapshot != current:
+                raise ValueError('자산군 설정이 변경됐습니다. 최신 설정으로 계획을 다시 계산해주세요.')
+            if payload.get('include_deposits') is True:
+                raise ValueError('예금을 제외한 자산군 기준으로 계획을 다시 계산해주세요.')
+            validate_plan(current, payload['trade_plan'])
+        elif allocation_snapshot:
+            raise ValueError('저장된 자산군 설정을 먼저 확인해주세요.')
         c.execute('SELECT COALESCE(MAX(trade_sequence),0) FROM trade_history')
         cutoff = c.fetchone()[0]
         ident = ctx.new_id()

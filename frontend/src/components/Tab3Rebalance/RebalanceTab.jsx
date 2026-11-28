@@ -25,8 +25,9 @@ import KoreanNumberInput from '../common/KoreanNumberInput';
 import DriftBar from '../common/DriftBar';
 import SavedPlans from './SavedPlans';
 import PlanSave from './PlanSave';
+import AllocationOverview from '../common/AllocationOverview';
 
-export default function RebalanceTab({ currentPortfolioId = 'default',onStartInvestment }) {
+export default function RebalanceTab({ currentPortfolioId = 'default',onStartInvestment,groupMode=false }) {
   const [scenario, setScenario] = useState('NEW_CASH');
   const [newCash, setNewCash] = useState(0);
   const [driftThreshold, setDriftThreshold] = useState(5.0);
@@ -40,11 +41,12 @@ export default function RebalanceTab({ currentPortfolioId = 'default',onStartInv
     try {
       const res = await api.calculateRebalance({
         scenario,
+        ...(groupMode?{include_deposits:false}:{}),
         new_cash_krw: Number(newCash),
         drift_threshold: Number(driftThreshold),
         portfolio_id: currentPortfolioId || 'default'
       });
-      setResult({...res,inputs:{scenario,new_cash_krw:Number(newCash),drift_threshold:Number(driftThreshold)}});
+      setResult({...res,inputs:{scenario,new_cash_krw:Number(newCash),drift_threshold:Number(driftThreshold),...(groupMode?{include_deposits:false}:{})}});
     } catch (err) {
       setResult({ success: false, message: err.message });
     } finally {
@@ -129,6 +131,7 @@ export default function RebalanceTab({ currentPortfolioId = 'default',onStartInv
           </div>
         </div>
 
+        {groupMode&&<p className="history-muted">자산군 비중과 리밸런싱은 항상 예금을 제외해 계산합니다.</p>}
         {/* Calculate Button */}
         <button 
           className="btn btn-primary btn-block"
@@ -154,6 +157,12 @@ export default function RebalanceTab({ currentPortfolioId = 'default',onStartInv
             </button>
           </div>
 
+          {result.allocation&&<>
+            <AllocationOverview data={result.allocation} title="리밸런싱 후 예상 자산군 비중"/>
+            {result.warnings?.length>0&&<details open><summary>목표비중에 도달하지 못한 항목</summary>
+              {result.warnings.map(message=><p key={message} className="history-muted">{message}</p>)}
+            </details>}
+          </>}
           {!result.success ? (
             <div className="alert-banner alert-danger">
               <AlertCircle size={18} />
@@ -353,7 +362,7 @@ export default function RebalanceTab({ currentPortfolioId = 'default',onStartInv
                         <th>자산명</th>
                         <th>최종 수량</th>
                         <th>예상 평가액</th>
-                        <th style={{ textAlign: 'center' }}>목표 비중(%)</th>
+                        <th style={{ textAlign: 'center' }}>{result.allocation?'개별 목표':'목표 비중(%)'}</th>
                         <th style={{ textAlign: 'center' }}>예상 비중(%)</th>
                         <th style={{ textAlign: 'center', width: '220px' }}>괴리율(%)</th>
                       </tr>
@@ -385,13 +394,13 @@ export default function RebalanceTab({ currentPortfolioId = 'default',onStartInv
                             </td>
                             <td>{formatKRW(s.projected_val)}</td>
                             <td style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
-                              {incRebal ? `${s.target_weight.toFixed(1)}%` : '-'}
+                              {result.allocation?'자산군에서 관리':incRebal ? `${s.target_weight.toFixed(1)}%` : '-'}
                             </td>
                             <td style={{ textAlign: 'center', fontWeight: 700 }}>
                               {incRebal ? `${s.projected_weight.toFixed(1)}%` : '-'}
                             </td>
                             <td>
-                              {incRebal ? (
+                              {result.allocation?'—':incRebal ? (
                                 <DriftBar drift={s.drift} scaleMax={result.scale_max} />
                               ) : (
                                 <div style={{ textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-muted)' }}>

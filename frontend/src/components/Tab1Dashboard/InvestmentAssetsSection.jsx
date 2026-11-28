@@ -319,7 +319,8 @@ export default function InvestmentAssetsSection({
                 )}
 
                 {/* Row 3: Weight info & Drift (투자 자산만 표시, 예금형 자산은 완전 제외) */}
-                {!item.is_deposit && incRebal && (
+                {!item.is_deposit && item.allocation_group_id && <p className="history-muted">{item.allocation_trade_status} · 자산군에 합산</p>}
+                {!item.is_deposit && incRebal && item.target_weight_pct!=null && (
                   <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--border-color)' }}>
                     <div className="mobile-card-row" style={{ fontSize: '0.82rem', marginBottom: '6px' }}>
                       <span style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>

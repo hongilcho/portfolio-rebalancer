@@ -48,6 +48,7 @@ def _do_init_db_schema(db: RepositoryContext, conn, cursor):
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
+    cursor.execute("ALTER TABLE portfolios ADD COLUMN IF NOT EXISTS allocation_policy JSONB NOT NULL DEFAULT '{}'::jsonb")
     cursor.execute('''
         INSERT INTO portfolios (id, name, description, is_default)
         VALUES ('default', '메인 포트폴리오', '기본 자산배분 포트폴리오', TRUE)

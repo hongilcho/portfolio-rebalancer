@@ -76,7 +76,7 @@ def test_rebalance_uses_one_snapshot_and_matches_normal_asset_reader(database):
     cursor.execute.assert_called_once()
     sql, params = cursor.execute.call_args.args
     assert sql.count("portfolio_id = %s") == 3
-    assert params == ("selected",) * 3
+    assert params == ("selected",) * 4
     assert "trade_history" not in sql
     conn.commit.assert_not_called()
     conn.close.assert_called_once_with()

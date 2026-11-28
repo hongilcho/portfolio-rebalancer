@@ -52,6 +52,7 @@ def get_rebalance_batch_data(db: RepositoryContext, portfolio_id: str) -> Dict[s
     """
     sql = """
     SELECT json_build_object(
+        'allocation_policy', (SELECT allocation_policy FROM portfolios WHERE id=%s),
         'accounts', COALESCE((
             SELECT json_agg(acc ORDER BY acc.account_alias ASC)
             FROM accounts acc WHERE acc.portfolio_id = %s
@@ -75,7 +76,7 @@ def get_rebalance_batch_data(db: RepositoryContext, portfolio_id: str) -> Dict[s
     conn = db.connect()
     try:
         cursor = conn.cursor()
-        cursor.execute(sql, (portfolio_id, portfolio_id, portfolio_id))
+        cursor.execute(sql, (portfolio_id, portfolio_id, portfolio_id, portfolio_id))
         raw = cursor.fetchone()[0]
     finally:
         conn.close()

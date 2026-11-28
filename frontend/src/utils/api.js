@@ -148,6 +148,10 @@ export const api = {
   getPortfoliosOverview: (includeCrypto = true, forceRefresh = false) => 
     request(`/api/portfolios/overview/summary?include_crypto=${includeCrypto}&force_refresh=${forceRefresh}`),
 
+  saveAllocation: (portfolioId, data) => request('/api/portfolios/'+encodeURIComponent(portfolioId)+'/allocation', {
+    method: 'PUT', body: JSON.stringify(data),
+  }),
+
   // Accounts
   getAccounts: (portfolioId) => request(`/api/accounts/${portfolioId ? `?portfolio_id=${portfolioId}` : ''}`),
   createAccount: (data) => request('/api/accounts/', {

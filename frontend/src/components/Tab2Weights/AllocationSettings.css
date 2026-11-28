@@ -1,0 +1,13 @@
+.allocation-settings fieldset {border:0;padding:0;min-width:0;}
+.allocation-targets {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0;}
+.allocation-target {padding:16px;background:var(--bg-surface);border:1px solid var(--border-color);border-radius:var(--radius-sm);}
+.allocation-target h3 {font-size:1rem;margin:0 0 12px;}
+.allocation-target label {display:block;margin:10px 0;}
+.allocation-total {color:var(--text-secondary);}
+.allocation-total strong {color:var(--accent-primary);font-size:1.2rem;}
+.allocation-mapping {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:12px;padding:16px 0;border-bottom:1px solid var(--border-color);align-items:center;}
+.allocation-mapping small {display:block;color:var(--text-secondary);margin-top:5px;}
+.allocation-settings .history-check {display:flex;align-items:center;gap:8px;margin:14px 0;}
+.allocation-settings details {margin:20px 0;}
+.allocation-settings .input-select {max-width:100%;}
+@media(max-width:640px) {.allocation-targets,.allocation-mapping {grid-template-columns:1fr;}.allocation-target {padding:12px;}}

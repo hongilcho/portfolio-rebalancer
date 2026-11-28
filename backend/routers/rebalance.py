@@ -35,7 +35,17 @@ def calculate_plan(req: CalculateRebalanceRequest):
     batch = get_rebalance_batch_data(pid)
     assets = batch['assets']
     accounts = batch['accounts']
-    
+    policy = batch.get('allocation_policy')
+    if policy:
+        from logic.group_rebalance import calculate
+        prices, price_map = market_service.get_prices(force_refresh=True)
+        fx = market_service.request_snapshot()['usd_krw']
+        try:
+            return calculate(policy, assets, accounts, batch['holdings'], price_map, fx,
+                             req.scenario, req.new_cash_krw, req.drift_threshold)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     if not assets or not accounts:
         raise HTTPException(status_code=400, detail="자산과 계좌를 먼저 등록해주세요.")
         

@@ -8,8 +8,22 @@
 import React, { useState, useEffect } from 'react';
 import { Save } from 'lucide-react';
 import { api } from '../../utils/api';
+import AllocationSettings from './AllocationSettings';
 
-export default function WeightsTab({ assets, accounts, onSaved }) {
+export default function WeightsTab({ assets, accounts, onSaved, portfolioId, portfolioName='', allocationPolicy }) {
+  const [groupMode,setGroupMode] = useState(Boolean(allocationPolicy?.version));
+  if(groupMode || allocationPolicy?.version)return <AllocationSettings key={portfolioId+':'+(allocationPolicy?.revision || 0)}
+    portfolioId={portfolioId} policy={allocationPolicy} assets={assets} onSaved={onSaved}/>;
+  return <>
+    {/미래\s*성장/.test(portfolioName)&&<section className="section-card"><h3>새 자산군 배분</h3>
+      <p>주식 60% · 미국 국채 30% · 금 10%로 목표를 관리합니다. 기존 보유 종목의 연결을 먼저 확인해주세요.</p>
+      <button className="btn btn-primary" onClick={()=>setGroupMode(true)}>자산군별 목표 설정하기</button>
+    </section>}
+    <LegacyWeightsTab assets={assets} accounts={accounts} onSaved={onSaved}/>
+  </>;
+}
+
+function LegacyWeightsTab({ assets, accounts, onSaved }) {
   const [weightInputs, setWeightInputs] = useState({});
   const [accountInputs, setAccountInputs] = useState({});
   const [saving, setSaving] = useState(false);

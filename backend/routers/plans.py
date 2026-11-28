@@ -38,6 +38,8 @@ class Plan(BaseModel):
     drift_threshold: float = Field(ge=0,allow_inf_nan=False)
     trade_plan: list[Line] = Field(min_length=1,max_length=500)
     transfer_plan: list[dict] = Field(default_factory=list,max_length=500)
+    allocation_snapshot: dict | None = None
+    include_deposits: Literal[False] = False
 
 
 class Link(BaseModel):
