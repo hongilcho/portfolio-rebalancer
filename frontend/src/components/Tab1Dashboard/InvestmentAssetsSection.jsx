@@ -28,7 +28,7 @@ export default function InvestmentAssetsSection({
           <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '10px' }}>
             [자산 기본 정보]
           </h4>
-          <div className="table-container" style={{ marginBottom: '24px' }}>
+          <div className="table-container" style={weightDriftAssets ? { marginBottom: '24px' } : undefined}>
             <table className="custom-table">
               <thead>
                 <tr>
@@ -185,46 +185,49 @@ export default function InvestmentAssetsSection({
             </table>
           </div>
 
-          {/* Table 2: Weights & Bidirectional Drift Chart */}
-          <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '10px' }}>
-            [비중 및 괴리율]
-          </h4>
-          <div className="table-container">
-            <table className="custom-table">
-              <thead>
-                <tr>
-                  <th>종목명</th>
-                  <th style={{ textAlign: 'center' }}>현 비중(%)</th>
-                  <th style={{ textAlign: 'center' }}>목표비중(%)</th>
-                  <th style={{ textAlign: 'center', width: '220px' }}>괴리율(%)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {weightDriftAssets?.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>
-                      현재 보유 중인 자산이 없습니다. (보유 수량 0주 종목 제외)
-                    </td>
-                  </tr>
-                ) : (
-                  weightDriftAssets.map((item) => (
-                    <tr key={item.asset_id}>
-                      <td style={{ fontWeight: 600 }}>{item.name}</td>
-                      <td style={{ textAlign: 'center', fontWeight: 600 }}>
-                        {item.weight_pct.toFixed(1)}%
-                      </td>
-                      <td style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
-                        {item.target_weight_pct.toFixed(1)}%
-                      </td>
-                      <td>
-                        <DriftBar drift={item.drift_pct} scaleMax={drift_scale_max} />
-                      </td>
+          {weightDriftAssets && (
+            <>
+              <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '10px' }}>
+                [비중 및 괴리율]
+              </h4>
+              <div className="table-container">
+                <table className="custom-table">
+                  <thead>
+                    <tr>
+                      <th>종목명</th>
+                      <th style={{ textAlign: 'center' }}>현 비중(%)</th>
+                      <th style={{ textAlign: 'center' }}>목표비중(%)</th>
+                      <th style={{ textAlign: 'center', width: '220px' }}>괴리율(%)</th>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody>
+                    {weightDriftAssets.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>
+                          현재 보유 중인 자산이 없습니다. (보유 수량 0주 종목 제외)
+                        </td>
+                      </tr>
+                    ) : (
+                      weightDriftAssets.map((item) => (
+                        <tr key={item.asset_id}>
+                          <td style={{ fontWeight: 600 }}>{item.name}</td>
+                          <td style={{ textAlign: 'center', fontWeight: 600 }}>
+                            {item.weight_pct.toFixed(1)}%
+                          </td>
+                          <td style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
+                            {item.target_weight_pct.toFixed(1)}%
+                          </td>
+                          <td>
+                            <DriftBar drift={item.drift_pct} scaleMax={drift_scale_max} />
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
 
         {/* 📱 MOBILE RESPONSIVE CARDS (Screen <= 768px) */}

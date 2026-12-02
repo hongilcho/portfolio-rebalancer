@@ -162,15 +162,11 @@ export default function DashboardTab({
     };
   }, [displayStockAssets, cash_assets, kpi?.usd_summary]);
 
-  // '비중 및 괴리율' 표 전용 데이터 (예금형 자산 및 비중 제외 자산은 아예 삭제/제외)
+  // 자산군 비중을 표시하는 경우 아래의 종목별 비중 표와 모바일 요약을 생략한다.
   const weightDriftAssets = useMemo(() => {
-    if(displayAllocation)return displayAllocation.groups;
-    return (displayStockAssets || []).filter((item) => {
-      if (item.is_deposit) return false;
-      if (item.include_in_rebalance === false) return false;
-      return true;
-    });
-  }, [displayStockAssets,displayAllocation]);
+    if (displayAllocation) return null;
+    return displayStockAssets.filter((item) => !item.is_deposit && item.include_in_rebalance !== false);
+  }, [displayStockAssets, displayAllocation]);
 
   // 종목별 비중 도넛 차트 데이터 가공 (선택에 따라 예금 포함 또는 제외)
   const stockDonutData = useMemo(() => {
@@ -298,7 +294,7 @@ export default function DashboardTab({
           <div><span>배당 포함 보유자산 손익</span><strong style={{color:getProfitColor(displayKpi.total_stock_profit)}}>{formatKRW(displayKpi.total_stock_profit,true)}</strong></div>
           <div><span>보유자산 수익률</span><strong style={{color:getProfitColor(displayKpi.total_stock_return)}}>{formatPercent(displayKpi.total_stock_return)}</strong></div>
         </section>
-        {!safeData.allocation&&<WeightDriftOverview items={weightDriftAssets} scaleMax={drift_scale_max} />}
+        {weightDriftAssets && <WeightDriftOverview items={weightDriftAssets} scaleMax={drift_scale_max} />}
         <details className="mobile-summary-detail"><summary>원금·배당·통화별 상세보기</summary>
       <DashboardSummaryCards
         currencyMode={currencyMode}
