@@ -62,7 +62,7 @@ class BrokerBalanceWatcher:
         self.fetch_balance = fetch_balance or default_fetch_balance
         self.now = now or clock
         self.repo = repo or repo_module
-        self.read_portfolios = read_portfolios or dm.get_all_portfolios
+        self.read_portfolios = read_portfolios or dm.get_portfolios
         self.read_accounts = read_accounts or dm.get_all_accounts
         self.read_assets = read_assets or dm.get_all_assets
         self.read_holdings = read_holdings or dm.get_all_holdings

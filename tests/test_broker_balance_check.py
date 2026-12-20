@@ -233,3 +233,11 @@ def test_sync_checks_routes_require_auth_and_enforce_manual_cooldown(monkeypatch
     dis_res = client.post(f'/api/sync/namuh/checks/{check_id}/dismiss', headers=headers)
     assert dis_res.status_code == 200
     assert client.get('/api/sync/namuh/checks?portfolio_id=p1', headers=headers).json()['active_mismatch_count'] == 0
+
+
+def test_default_watcher_constructor_binds_real_data_manager_readers():
+    watcher = worker_mod.BrokerBalanceWatcher()
+    assert callable(watcher.read_portfolios)
+    assert callable(watcher.read_accounts)
+    assert callable(watcher.read_assets)
+    assert callable(watcher.read_holdings)
