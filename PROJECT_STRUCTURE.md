@@ -1,21 +1,21 @@
 # 🏛️ 자산 배분 포트폴리오 리밸런서 (Portfolio Rebalancer)
 ## 시스템 구조 및 아키텍처 명세서 (System Architecture & Structure)
 
-본 문서는 **다계좌·다중 포트폴리오 기반 자산 배분 및 리밸런싱 시스템**의 전체 소프트웨어 구조, 모듈별 역할, 데이터 흐름, 성능 최적화 아키텍처 및 데이터베이스 설계를 상세히 기술합니다.
+> **최종 동기화 기준**: `2026-12-20` (커밋 `321c4b9`, 백엔드 912 tests / 프런트엔드 308 tests 검증 완료)
+> 본 문서는 **다계좌·다중 포트폴리오 기반 자산 배분·장부 관리·성과 분석·투자 실행 시스템**의 최신 코드 구조, 모듈별 역할, 5개 PostgreSQL 스키마, AWS Lightsail 운영 아키텍처 및 상세 설계 문서 인덱스를 정리합니다.
 
 ---
 
 ## 1. 프로젝트 개요 (Overview)
 
-- **목적**: 일반 주식, ISA, 연금저축, IRP, 정기예금 등 복수 계좌에 분산된 자산을 하나의 포트폴리오(또는 다중 포트폴리오)로 통합 관리하고, 목표 자산 배분 비중에 맞춰 최적의 매수/매도/이체 플랜을 자동으로 계산하여 실행하도록 돕는 자산 관리 플랫폼입니다.
-- **주요 특징**:
-  - **초고속 단일 번들 API**: 초기 로딩 시 단 1회의 HTTP 통신으로 대시보드/자산/계좌/환율 데이터를 일괄 수취 (Render 서버 기준 400~700ms, 세션 캐시 0ms)
-  - **시세 캐시**: PostgreSQL `market_cache`와 메모리 캐시; 시작 시 예열, 만료 시 캐시 반환 후 백그라운드 갱신
-  - **네이버 금융 공식 JSON API 1순위 연동**: 실시간 환율, 국내주식, 미국주식 시세를 초고속(~500ms) 및 429 호출 제한 없이 안정적 수집 (NH API 및 yfinance 자동 폴백)
-  - **특화 자산 완벽 지원**: KRX 금시장 현물(1g 단위 단가) 실시간 연동, 정기예금 일할 세후 누적이자 자동 가산
-  - **탭 1 예금 포함/제외 토글**: 정기예금 포함 종합 현황과 순수 투자자산(주식/채권/대체투자) 전용 현황 간 원터치 실시간 전환
-  - **스마트 리밸런싱 엔진**: IRP 위험자산 70% 규제 제한 자동 검증, 계좌별 우선순위 기반 자금 배분, 계좌 간 최소 이체 플랜 도출
-  - **독립 가상자산 대시보드**: 업비트 API 연동 및 다인 소유자별 지분 관리
+- **목적**: 일반 위탁, ISA, 연금저축, IRP, CMA, 금현물, 정기예금 및 가상자산(업비트)을 다중 포트폴리오로 통합 관리하고, **증권사 MTS 원가 일치성**과 **감사 가능한 원자적 장부(Bookkeeping)**를 유지하면서 자산 배분·리밸런싱·성과 분석·투자 실행을 수행하는 개인 자산관리 플랫폼입니다.
+- **핵심 기능 영역**:
+  1. **포트폴리오 현황 & 통합 개요**: 단일 번들 API(`/api/dashboard/bundle`), 예금 포함/제외 토글, 원화/달러 통화 전환, 전체 포트폴리오·가상자산 합산 뷰
+  2. **자산군 배분 & 리밸런싱**: 개별 종목 및 **자산군(Asset Group) 목표 비중**, 보호 종목(매수/매도 잠금), IRP 위험자산 70% 규제 검증, 계좌별 우선순위·납입한도 반영, 리밸런싱 계획 저장 및 진행률 추적
+  3. **투자 실행 워크플로우 (`Tab8Execution`)**: 저장된 리밸런싱 계획을 기반으로 자금 버퍼·CMA 회수·입금·환전·체결 기록을 회차별로 연결 추적
+  4. **원자적 장부 & NH 알림톡 임포트 (`Tab4History`)**: NH 카카오톡 국내 매수/매도·해외 매수·배당금·해외 배당(세금 포함)·출금/이체 알림 파싱, 달러 취득원가 원장(`USD Cost Ledger`), CMA 이자 회계, 거래 수수료 추정·정산, 감사 가능한 장부 정정, 예금 장부, 로컬 자동 임시저장
+  5. **종가 기준 성과 분석 (`Tab6Analysis`)**: 매일 16:00 KRX 마감 종가 자동 스냅샷, 일별/월별/연별 기간 수익률 및 시간가중수익률(TWR), 실현손익 리포트, 종목별 수익률 히스토리, 가상자산 16시 기준 복원, 정기예금 만기 일정, 계좌별 배당 상세
+  6. **보안 & 격리 검증**: HMAC-SHA256 12시간 Bearer 세션 인증, 명시적 CORS, Supabase 5개 스키마 RLS/권한 보호, 로컬 리허설 복사본 환경(`scripts/local_rehearsal.py`)
 
 ---
 
@@ -23,218 +23,138 @@
 
 ```mermaid
 flowchart TB
-    subgraph Client ["🖥️ 프론트엔드 (Vercel)"]
-        UI["React 19 + Vite SPA"]
-        State["SessionStorage & Component State"]
-        UI <--> State
+    subgraph Client ["🖥️ 프론트엔드 (Vercel: portfolio-rebalancer-lemon.vercel.app)"]
+        UI["React 19 + Vite 8 SPA"]
+        Auth["Bearer Session (sessionStorage) & SWR Cache"]
+        UI <--> Auth
     end
 
-    subgraph Server ["⚙️ 백엔드 (Render Cloud)"]
-        FastAPI["FastAPI App (backend/main.py)"]
-        RouterBundle["통합 번들 라우터 (/api/dashboard/bundle)"]
-        Routers["도메인별 라우터 (Assets, Accounts, Rebalance 등)"]
-        MarketService["MarketStateService (Memory & DB Cache)"]
-        Logic["리밸런싱 계산기 & 시세 엔진 (logic/)"]
-        DataManager["데이터 매니저 (data/data_manager.py)"]
+    subgraph AWS ["☁️ 백엔드 주운영 (AWS Lightsail: 16.178.67.107)"]
+        Caddy["Caddy 2.11.7 (HTTPS / zstd / gzip)\nportfolio-rebalancer-api.duckdns.org"]
+        FastAPI["FastAPI + Uvicorn (127.0.0.1:8100, --workers 1)\nportfolio-api.service (systemd)"]
+        Security["ApiAuthenticationMiddleware & CORS"]
+        Routers["22개 도메인 라우터 (backend/routers/)"]
+        Schedulers["백그라운드 스케줄러\n- 16:00 KRX 종가 수집\n- CMA 이자 일일 정산"]
+        Logic["35개 순수 금융·회계 로직 (logic/)"]
+        Repos["30개 저장소 계층 (data/repositories/)"]
 
-        FastAPI --> RouterBundle
-        FastAPI --> Routers
-        RouterBundle --> MarketService
-        RouterBundle --> DataManager
-        Routers --> DataManager
+        Caddy --> FastAPI --> Security --> Routers
+        FastAPI --> Schedulers
         Routers --> Logic
-        MarketService --> Logic
+        Routers --> Repos
+        Schedulers --> Logic
+        Schedulers --> Repos
     end
 
-    subgraph Storage ["🗄️ 데이터베이스 (Supabase)"]
-        Postgres[("PostgreSQL\n- portfolios, accounts, assets\n- holdings, trade_history\n- crypto_holdings\n- market_cache (영구 시세 캐시)")]
-        ConnPool["ThreadedConnectionPool\n(스레드 세이프 커넥션 풀)"]
-        DataManager <--> ConnPool <--> Postgres
+    subgraph Storage ["🗄️ 데이터베이스 (Supabase PostgreSQL 17.6)"]
+        Postgres[("5개 스키마 (RLS 활성)\n- public\n- portfolio_cma\n- portfolio_execution\n- portfolio_security\n- portfolio_analytics")]
+        ConnPool["ThreadedConnectionPool\n(Supavisor 6543 / DDL·백업 5432)"]
+        Repos <--> ConnPool <--> Postgres
     end
 
     subgraph External ["🌐 외부 시세 & 증권 API"]
-        Naver["네이버 금융 JSON API\n- 실시간 환율 (FX_USDKRW)\n- 국내주식 폴링 JSON\n- 해외주식 basic JSON\n(1순위 고속 수집처)"]
-        Namuh["NH투자증권 Namuh PLUG API\n- KRX 금현물 (M04020000 1순위)\n- 계좌 잔고/예수금 자동 동기화\n- 시세 2순위 폴백"]
-        YFinance["Yahoo Finance (yfinance)\n- 글로벌 클라우드 3순위 폴백"]
-        Upbit["Upbit Open API\n- 가상자산 실시간 시세"]
-        
+        Naver["네이버 금융 JSON API (1순위)"]
+        Namuh["NH투자증권 Namuh PLUG API (2순위 / 금현물 1순위)"]
+        Yahoo["Yahoo Finance / yfinance (3순위 / 일봉)"]
+        Upbit["Upbit Open API (가상자산)"]
+
         Logic <--> Naver
         Logic <--> Namuh
-        Logic <--> YFinance
+        Logic <--> Yahoo
         Logic <--> Upbit
     end
 
-    Client <== "HTTPS / JSON\n(단일 번들 통신)" ==> FastAPI
+    Client <== "HTTPS + Bearer Token" ==> Caddy
 ```
 
 ---
 
-## 3. 디렉토리 및 파일 상세 구조
+## 3. 디렉토리 및 모듈 상세 구조
 
-```
-portfolio-rebalancer/
-├── backend/                        # FastAPI 기반 고성능 RESTful 백엔드
-│   ├── main.py                     # 애플리케이션 진입점, CORS, 라이프사이클 이벤트
-│   ├── config.py                   # 중앙 설정 로더 (.env & secrets.toml 자동 감지)
-│   ├── services.py                 # MarketStateService 싱글톤 (메모리 및 DB 캐시 연동)
-│   └── routers/                    # 기능별 세부 API 라우터
-│       ├── dashboard.py            # /api/dashboard/bundle (통합 번들), KPI, 자산 목록
-│       ├── accounts.py             # 계좌 CRUD, 우선순위, 납입/세액공제 한도
-│       ├── assets.py               # 자산 종목 CRUD, 목표비중, 정기예금 메타데이터
-│       ├── trades.py               # 거래 기록 생성/조회/삭제 및 계좌 잔고 자동 연동
-│       ├── rebalance.py            # 리밸런싱 실행, 이체 계획 도출, 시뮬레이션
-│       ├── sync.py                 # NH투자증권 나무 계좌 잔고 원클릭 자동 동기화
-│       ├── portfolios.py           # 다중 포트폴리오 관리 (생성, 전환, 복제)
-│       ├── crypto.py               # 업비트 가상자산 시세, 소유자별 지분 관리
-│       └── system.py               # 실시간 서버 및 외부 API 핑 지연시간 진단
-│
-├── data/                           # 데이터베이스 영속성 및 증권사 연동 계층
-│   ├── data_manager.py             # PostgreSQL 연결 풀, DDL 마이그레이션, CRUD 함수군
-│   └── nh_api.py                   # NH투자증권 Namuh PLUG API 클라이언트 (OAuth 2.0)
-│
-├── logic/                          # 핵심 금융 공학 및 시세 수집 알고리즘
-│   ├── price_fetcher.py            # 3단계 시세 수집기 (네이버 1순위, NH 2순위, yf 3순위), 정기예금 이자 계산기
-│   └── rebalance_calculator.py     # 목표 비중 괴리율 분석, 매매 수량 산출, IRP 70% 규제 검증
-│
-├── frontend/                       # React 19 + Vite 모던 반응형 SPA 웹 프론트엔드
-│   ├── index.html                  # HTML 템플릿 (Pretendard 폰트)
-│   ├── vite.config.js              # Vite 번들러 빌드 및 프록시 설정
-│   ├── src/
-│   │   ├── main.jsx                # React DOM 렌더링 진입점
-│   │   ├── App.jsx                 # 중앙 상태 관리, 인증 가드, 포트폴리오 라우팅
-│   │   ├── index.css               # 테마 변수 (Dark, Light, Sepia) 및 공용 반응형 스타일
-│   │   ├── components/
-│   │   │   ├── Header/             # 상단 네비게이션, 환율 티커, 포트폴리오 선택, 테마 변경
-│   │   │   ├── Tab1Dashboard/      # [탭 1] 포트폴리오 현황 (KPI 카드, 도넛 차트, 예금 토글, 자산 표)
-│   │   │   │   ├── DashboardTab.jsx    # 메인 대시보드 뷰
-│   │   │   │   └── EditHoldingsModal.jsx# 잔고/예수금 직접 편집 모달
-│   │   │   ├── Tab2Weights/        # [탭 2] 목표 비중 설정 및 허용 계좌 매핑
-│   │   │   ├── Tab3Rebalance/      # [탭 3] 리밸런싱 매매 실행 및 계좌 간 이체 가이드
-│   │   │   │   ├── RebalanceTab.jsx    # 리밸런싱 플랜 테이블
-│   │   │   │   └── TransferPlanModal.jsx# 단계별 이체 실행 모달
-│   │   │   ├── Tab4History/        # [탭 4] 거래 내역 조회 및 삭제
-│   │   │   ├── Tab5Settings/       # [탭 5] 설정, 포트폴리오 관리, 속도 진단 모달
-│   │   │   │   ├── SettingsTab.jsx     # 설정 탭 메인
-│   │   │   │   └── SystemDiagnosticsModal.jsx # 실시간 핑 지연시간 측정 모달
-│   │   │   ├── TabCrypto/          # [가상자산] 업비트 실시간 시세 및 소유자 지분 대시보드
-│   │   │   ├── Overview/           # [통합 개요] 전체 포트폴리오 합산 현황 뷰
-│   │   │   └── common/             # 공용 재사용 컴포넌트 (DonutChart, DriftBar, Modal 등)
-│   │   └── utils/
-│   │       ├── api.js              # 백엔드 API 비동기 통신 클라이언트 (단일 번들 최적화)
-│   │       └── formatters.js       # 원화(KRW), 달러(USD), 수량, 백분율 표기 유틸
-│
-├── tests/                          # pytest 기반 자동화 단위/통합 테스트 슈트 (격리 회귀 테스트)
-│   ├── test_price_fetcher.py       # 시세 수집기 1순위(네이버) 및 폴백(NH, yf) 검증
-│   ├── test_deposit_and_realized_profit.py # 정기예금 일할이자 및 매도 실현손익 검증
-│   ├── test_rebalance_calculator.py# 리밸런싱 알고리즘 및 IRP 70% 한도 검증
-│   ├── test_multi_portfolio.py     # 다중 포트폴리오 격리 및 데이터 정합성 검증
-│   ├── test_apply_transfer_plan.py # 계좌 간 예수금 이체 플랜 실행 검증
-│   ├── test_mock_trade_krw.py      # 모의 거래 및 원화 예수금 자동 증감 검증
-│   └── test_crypto_router.py       # 가상자산 시세 및 소유자별 지분 계산 검증
-│
-├── docs/                           # 프로젝트 문서 및 깃 브랜치 전략
-│   └── BRANCH_MANAGEMENT_STRATEGY.md # 깃 브랜치 및 버전 릴리즈 관리 지침
-├── PROJECT_STRUCTURE.md            # 본 아키텍처 및 시스템 구조 설명서
-└── README.md                       # 프로젝트 소개 및 개발 환경 실행 가이드
-```
+### 3.1 백엔드 (`backend/`)
+- **엔트리포인트 & 코어 서비스**:
+  - `main.py`: FastAPI 앱, lifespan(DB 초기화·보안 검증·시세/배당 워밍업·종가/CMA 스케줄러), Server-Timing·인증·CORS 미들웨어
+  - `config.py`: 환경변수 및 로컬 설정 파일 로더 (`PORTFOLIO_LOAD_CONFIG_FILES=0` 지원)
+  - `security.py`: `ItsDangerous` 기반 12시간 Bearer 세션, 로그인 시도 제한(Rate Limit), `ApiAuthenticationMiddleware`, 명시적 CORS
+  - `services.py`: `MarketStateService` (인메모리 + `market_cache` 백그라운드 갱신 캐시)
+  - `valuation_service.py`, `performance_valuation.py`, `holding_history_capture.py`, `execution_models.py`: 평가·성과·종목 히스토리·투자 실행 오케스트레이션
+  - `close_performance.py`, `cma_interest.py`: 16:00 KRX 종가 수집 및 CMA 이자 정산 스케줄러
+- **22개 REST API 라우터 (`backend/routers/`)**:
+  - 핵심 현황: `auth.py`, `dashboard.py`, `portfolios.py`, `accounts.py`, `assets.py`, `holdings.py`, `market.py`, `system.py`
+  - 리밸런싱·실행: `rebalance.py`, `plans.py`, `investments.py`
+  - 장부·거래·알림: `trades.py`, `forex.py`, `nh_notices.py`, `activity.py`, `ledger_adjustments.py`, `deposits.py`, `sync.py`
+  - CMA·성과·가상자산: `cma.py`, `cma_diagnostics.py`, `performance.py`, `crypto.py`
+
+### 3.2 데이터 계층 (`data/`)
+- **연결 & 스키마 관리**:
+  - `connection.py`, `data_manager.py`, `repository_context.py`, `enums.py`, `normalization.py`, `nh_api.py`, `cma_nh.py`
+  - 스키마 모듈 (5개 영역): `schema.py` (`public`), `usd_schema.py`, `workflow_schema.py`, `cma_schema.py` (`portfolio_cma`), `investment_schema.py` (`portfolio_execution`), `security_schema.py` (`portfolio_security`), `analytics_schema.py` (`portfolio_analytics`)
+- **30개 도메인 Repository (`data/repositories/`)**:
+  - 기본 엔티티: `portfolios.py`, `accounts.py`, `assets.py`, `holdings.py`, `market_cache.py`, `snapshots.py`
+  - 거래·장부·정정: `trades.py`, `trade_costs.py`, `bookkeeping.py`, `forex.py`, `nh_notices.py`, `dividend_receipts.py`, `foreign_dividends.py`, `activity.py`, `ledger_adjustments.py`, `deposits.py`, `cash_return.py`
+  - 성과·실현손익·이력: `performance.py`, `close_jobs.py`, `realized.py`, `realized_openings.py`, `holding_history.py`, `holding_history_batch.py`
+  - CMA·배분·실행·가상자산: `cma.py`, `allocations.py`, `plans.py`, `investments.py`, `execution_confirmations.py`, `crypto.py`, `crypto_history.py`
+
+### 3.3 순수 도메인·금융공학 로직 (`logic/`)
+- **시세·프로바이더 (`logic/market_providers/` 포함)**: `price_fetcher.py`, `refreshing_cache.py`, `crypto_price_fetcher.py`, `crypto_numbers.py`, `closing_prices.py`, `close_calendar.py` (`exchange-calendars` + KRX 임시휴장/수능일 지연)
+- **평가·배당·실현손익**: `portfolio_valuation.py`, `holding_valuation.py`, `overview_valuation.py`, `dividend_calculator.py`, `dividend_fetcher.py`, `dividend_quantity.py`, `dividend_receipts.py`, `realized_gains.py`, `realized_opening.py`, `realized_presentation.py`
+- **배분·리밸런싱·투자 실행**: `asset_allocation.py`, `rebalance_calculator.py`, `rebalance_steps.py`, `group_rebalance.py`, `investment_execution.py`
+- **회계·원장·수수료·CMA**: `trade_accounting.py`, `trade_entry.py`, `trading_fees.py`, `usd_cost.py`, `ledger_reconciliation.py`, `cma_interest.py`, `cma_policy.py`, `cma_reconciliation.py`, `cma_statement.py`, `cma_diagnostics.py`
+- **성과·종목/가상자산 이력**: `period_performance.py`, `holding_history.py`, `holding_history_evidence.py`, `crypto_history.py`
+
+### 3.4 프런트엔드 (`frontend/src/`)
+- **코어**: `App.jsx`, `main.jsx`, `index.css`, `utils/api.js` 등 30+ 유틸·훅
+- **11개 컴포넌트 영역 (`frontend/src/components/`)**:
+  - `Portfolios/`: 전체 포트폴리오 통합 요약·비교·차트
+  - `Tab1Dashboard/`: 포트폴리오 현황, KPI 카드, 도넛 차트, 자산군/종목별 표, 계좌 상세
+  - `Tab2Accounts/`: 계좌별 독립 개요 및 모바일 최적화 뷰
+  - `Tab2Weights/`: 목표 비중 및 자산군 배분·보호 정책 설정
+  - `Tab3Rebalance/`: 리밸런싱 플랜 산출, 저장 계획(`SavedPlans`), 이체 가이드
+  - `Tab4History/`: NH 알림톡 임포트, 수동 매매 묶음, 달러 원장, 외부 입출금, 장부 정정, 예금 장부, 활동 내역
+  - `Tab5Crypto/`: 업비트 가상자산 대시보드 및 16시 기준 성과 차트
+  - `Tab5Settings/`: 계좌/종목 관리, 수수료 설정, 백업(인증 ZIP), 시스템 진단
+  - `Tab6Analysis/`: 기간 성과(일/월/연 TWR), 실현손익 리포트, 종목별 수익률 그래프, 배당 상세, 정기예금 만기
+  - `Tab8Execution/`: 투자 실행 워크플로우(자금 준비·CMA 회수·체결 연결)
+  - `common/`: 차트, 모달, 상태 배지, 공용 입력 컴포넌트
+
+### 3.5 보안 마이그레이션 & 검증 스크립트
+- `migrations/security/`: Supabase 테이블 RLS·권한 적용/조회/롤백 SQL
+- `scripts/`: 읽기 전용 DB 백업(`backup_database.py`), 로컬 리허설 복사/실행/초기화(`clone_local_rehearsal.py`, `local_rehearsal.py`, `reset_local_rehearsal.py`), 주제별 PostgreSQL 정합성 검증 스크립트(`verify_*.py`)
 
 ---
 
-## 4. 핵심 모듈별 동작 원리
+## 4. 테스트 및 품질 보증 (QA)
 
-### 4.1 시세 캐시 (`backend/services.py`)
-- 앱 import 시에는 DB를 읽지 않습니다. 서버 시작 또는 첫 시세 요청 시 DB 캐시를 복원합니다.
-- 메모리 캐시 TTL은 5분입니다. 만료 시 마지막 시세를 반환하고 백그라운드에서 갱신합니다. 강제 새로고침 또는 캐시 부재 시 수집을 기다립니다.
-- 서버 시작 시 예열은 백그라운드 스레드로 수행합니다. 응답 시간은 환경에 따라 달라집니다.
-
-### 4.2 고속 단일 번들 API (`backend/routers/dashboard.py`)
-- 기존 5개로 분산되어 개별 HTTP 왕복 지연을 일으키던 요청(`dashboard`, `assets`, `accounts`, `portfolios`, `prices`)을 `/api/dashboard/bundle` 단일 엔드포인트로 통합했습니다.
-- 백엔드에서 단 1회의 PostgreSQL 트랜잭션으로 필요한 모든 메타데이터를 수합하여 단일 JSON 페이로드로 반환하므로, 네트워크 왕복 비용(RTT)이 1회로 최소화됩니다.
-
-### 4.3 3단계 시세 수집 엔진 (`logic/price_fetcher.py`)
-1. **USD/KRW 실시간 환율**:
-   - `1순위`: 네이버 금융 공식 환율 JSON API (`https://api.stock.naver.com/marketindex/exchange/FX_USDKRW`) (~500ms)
-   - `2순위 폴백`: NH투자증권 Namuh API
-   - `3순위 폴백`: Yahoo Finance (`KRW=X`)
-2. **국내 주식 및 ETF**:
-   - `1순위`: 네이버 금융 공식 실시간 폴링 JSON (`https://polling.finance.naver.com/api/realtime/domestic/stock/{ticker}`) 및 모바일 basic API (~500ms)
-   - `2순위 폴백`: NH투자증권 Namuh API
-   - `3순위 폴백`: Yahoo Finance (`.KS`, `.KQ`)
-3. **미국 주식 및 ETF**:
-   - `1순위`: 네이버 해외증권 공식 JSON (`https://api.stock.naver.com/stock/{ticker}/basic`, 티커 접미사 자동 탐색) (~500ms)
-   - `2순위 폴백`: NH투자증권 Namuh API
-   - `3순위 폴백`: Yahoo Finance
-4. **KRX 금시장 현물 (M04020000)**:
-   - `1순위`: NH투자증권 Namuh API (1g당 단가 실시간 호가 제공처)
-   - `2순위 폴백`: 네이버 모바일 귀금속 API
-   - `3순위 폴백`: COMEX 글로벌 금선물(`GC=F`) 환산
-5. **정기예금 (`calculate_deposit_price`)**:
-   - 원금, 연이율, 시작일, 만기일, 이자소득세율(기본 15.4%)을 바탕으로 오늘 날짜 기준 일할 계산된 세후 이자를 원금에 자동 가산하여 현재 평가액을 실시간 산출합니다.
-
-### 4.4 리밸런싱 최적화 알고리즘 (`logic/rebalance_calculator.py`)
-- **목표 비중 및 괴리율 분석**: 현재 총 평가액 대비 각 종목의 비중을 계산하고 목표 비중과의 차이(Drift)를 산출합니다.
-- **매도 우선 실행**: 목표 비중을 초과한 종목을 먼저 매도하여 예수금을 확보합니다.
-- **계좌 우선순위 기반 매수 배분**:
-  - 절세 혜택이 높은 계좌 순서(우선순위 번호가 낮은 계좌)로 매수 주문을 우선 배치합니다.
-  - 각 계좌의 납입한도 소진 여부(`is_limit_exhausted`) 및 연간/세액공제 한도를 실시간 검증합니다.
-- **IRP 위험자산 70% 법적 한도 강제**: IRP 계좌의 경우 주식 등 위험자산 비중이 70.0%를 초과하지 않도록 매수 주문을 엄격히 제한합니다.
-- **최소 자금 이체 플랜**: 계좌 간 불필요한 이체를 줄이고, 매수 자금이 부족한 계좌에 잉여 예수금을 효율적으로 이동시키는 최적 이체 경로를 생성합니다.
-
-### 4.5 프론트엔드 반응형 탭 구조 (`frontend/src/`)
-- **[탭 1] 포트폴리오 현황**:
-  - 최상단 **[예금 포함 / 제외] 토글 스위치**: 원클릭으로 정기예금을 제외한 순수 투자자산(주식/채권/대체투자)만의 KPI, 비중 도넛 차트, 자산 목록을 동적으로 재계산하여 표시합니다.
-  - 상단 4대 KPI 요약 카드 (총 매입액, 총 평가액, 총 평가손익, 총 수익률).
-  - 듀얼 인터랙티브 도넛 차트 (개별 종목 비중, 주식/채권/대체투자/예금 유형별 비중).
-  - 자산 기본 정보 및 양방향 괴리율 시각화 바(Drift Bar) 테이블.
-  - 계좌별 아코디언 및 연간/세액공제 한도 프로그레스 바.
-- **[탭 2] 목표 비중 설정**: 포트폴리오별 목표 비중 편집, 허용 계좌 지정, 위험/안전자산 토글.
-- **[탭 3] 리밸런싱 플랜**: 최적 매매 주문표, 단계별 계좌 간 이체 가이드 모달, 모의 매매 실행.
-- **[탭 4] 거래 내역**: 과거 매수/매도/이체 이력 조회, 필터링 및 취소/삭제.
-- **[탭 5] 설정 & 시스템 진단**: 다중 포트폴리오 관리, 비밀번호 변경, 실시간 서버 통신 지연시간 벤치마크 모달.
-- **[가상자산] 독립 탭**: 업비트 실시간 호가 연동 및 가족/공동 투자자별 지분 관리.
+- **백엔드 (`tests/`)**: `python -m pytest -q -p no:cacheprovider` — **912 passed, 5 skipped** (외부 HTTP 및 운영 DB 접근을 원천 차단한 격리 회귀 테스트)
+- **프런트엔드 (`frontend/tests/`)**: `npm.cmd --prefix frontend test` — **308 passed, 0 failed** (Node native test runner)
+- **린트 & 빌드**: `oxlint` 0 warnings / 0 errors (188 files), `vite build` 1초 미만 번들링
 
 ---
 
-## 5. 데이터베이스 스키마 설계 (PostgreSQL)
+## 5. 상세 설계 문서 인덱스 (`docs/`)
 
-| 테이블명 | 설명 | 주요 컬럼 |
-| :--- | :--- | :--- |
-| **`portfolios`** | 다중 포트폴리오 메타데이터 | `id`, `name`, `description`, `is_default`, `created_at` |
-| **`accounts`** | 투자 및 예금 계좌 정보 | `id`, `portfolio_id`, `account_no`, `account_alias`, `account_type`, `deposit_krw`, `deposit_usd`, `annual_limit`, `tax_limit`, `priority`, `is_limit_exhausted` |
-| **`assets`** | 관리 대상 자산 및 예금 메타 | `id`, `portfolio_id`, `name`, `ticker`, `market`, `target_weight`, `is_risk_asset`, `is_deposit`, `deposit_principal`, `interest_rate`, `start_date`, `maturity_date`, `tax_rate`, `include_in_rebalance`, `allowed_accounts` |
-| **`holdings`** | 계좌별 종목 보유 잔고 | `account_id`, `asset_id`, `quantity`, `avg_price`, `updated_at` |
-| **`trade_history`** | 매매·초기잔고 이력 및 예수금 변동 | `id`, `account_id`, `asset_id`, `trade_type`, `quantity`, `price`, `currency`, `exchange_rate`, `cash_delta_krw`, `cash_delta_usd`, `trade_sequence`, `trade_date` |
-| **`crypto_holdings`** | 가상자산 보유량 및 소유자 | `id`, `symbol`, `name`, `owner`, `quantity`, `avg_price` |
-| **`market_cache`** | 영구 시세 스냅샷 캐시 | `key` (prices, exchange_rate), `data` (JSONB), `updated_at` |
+각 도메인별 상세 정책, 수식, 마이그레이션 기준은 아래 문서를 참조합니다.
 
----
-
-## 6. 테스트 및 품질 보증 (QA)
-
-- **테스트 프레임워크**: Python `pytest` + `pytest-mock` (격리 회귀 테스트; 실제 결과는 실행 로그로 확인)
-- **주요 검증 영역**:
-  - `test_price_fetcher.py`: 네이버 금융 1순위 수집, NH API 2순위 폴백, yfinance 3순위 폴백, 금현물 NH 유지
-  - `test_deposit_and_realized_profit.py`: 예금 일할 단리 이자 계산, 만기 경과 처리, 매도 시 실현 손익 정산
-  - `test_rebalance_calculator.py`: 기본 비중 맞춤, IRP 70% 위험자산 한도 준수, 자금 배분 알고리즘
-  - `test_multi_portfolio.py`: 포트폴리오 간 완벽한 데이터 격리 및 집계 검증
-  - `test_mock_trade_krw.py`: 외화 주식 원화 모의 체결 및 계좌 예수금 자동 반영
-- **프론트엔드 검증**: Vite 프로덕션 빌드 (1.1초 내외), 모듈 무결성 검증
-
----
-
-## 7. 인프라 및 배포 파이프라인
-
-- **프론트엔드**: [Vercel](https://vercel.com)
-  - 배포 연결 브랜치와 자동 배포 여부는 Vercel 대시보드에서 확인
-  - 글로벌 에지 CDN을 통한 정적 에셋 서빙
-- **백엔드**: [Render](https://render.com)
-  - Python 3.12 / Linux 환경의 고성능 Web Service
-  - 배포 연결 브랜치와 자동/수동 배포 여부는 Render 대시보드에서 확인
-- **데이터베이스**: [Supabase](https://supabase.com)
-  - 클라우드 관리형 PostgreSQL 15+
-  - 커넥션 풀러(Connection Pooler)를 통한 다중 워커의 안전한 DB 연결 유지
-
-
-## 자산 계산 및 취소 기준
-
-최신 수익률 정의, 현금 집계, 거래 삭제, 테스트 격리 및 배포 전 확인 사항은 [ACCOUNTING_CHANGES.md](docs/ACCOUNTING_CHANGES.md)를 참조합니다.
+- **배포·보안·운영**:
+  - [DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md): AWS Lightsail·Vercel·Supabase·Render 운영 및 롤백 가이드
+  - [security-hardening.md](docs/security-hardening.md): Bearer 세션 인증 및 Supabase RLS/권한 보호 명세
+  - [local-rehearsal-ko.md](docs/local-rehearsal-ko.md): 운영 DB 복사본 기반 격리 로컬 리허설 환경 사용법
+  - [PREDEPLOY_VERIFICATION.md](docs/PREDEPLOY_VERIFICATION.md), [BRANCH_MANAGEMENT_STRATEGY.md](docs/BRANCH_MANAGEMENT_STRATEGY.md)
+- **회계·장부·세금**:
+  - [ACCOUNTING_CHANGES.md](docs/ACCOUNTING_CHANGES.md): 수익률·총자산 정의 및 거래 삭제 현금 역반영
+  - [bookkeeping-integrity.md](docs/bookkeeping-integrity.md): 장부 입력·정정·멱등성(`bookkeeping_requests`) 보호 규칙
+  - [ledger-corrections.md](docs/ledger-corrections.md): 감사 가능한 잔고 대조 및 장부 정정
+  - [USD_COST_LEDGER.md](docs/USD_COST_LEDGER.md): 계좌별 달러 취득원가 및 환전 원장
+  - [account-trading-fees-ko.md](docs/account-trading-fees-ko.md): 계좌별 거래 수수료 추정 및 정산
+  - [cma-account-profit-20261017-ko.md](docs/cma-account-profit-20261017-ko.md), [cma-balance-review-ko.md](docs/cma-balance-review-ko.md): CMA 이자 회계 및 잔고 검토
+- **알림톡 임포트 & 배당**:
+  - [NAMUH_MESSAGE_IMPORT.md](docs/NAMUH_MESSAGE_IMPORT.md): NH 카카오톡 체결 알림 파싱 규칙
+  - [nh-dividend-receipts-ko.md](docs/nh-dividend-receipts-ko.md), [foreign-dividend-receipts-ko.md](docs/foreign-dividend-receipts-ko.md): 국내/해외 배당금 알림 임포트 및 세금·원가 처리
+  - [nh-cash-transfers.md](docs/nh-cash-transfers.md): 출금 및 포트폴리오 간 원화 이체
+- **성과·차트·자산 배분·투자 실행**:
+  - [closing-performance.md](docs/closing-performance.md): 16:00 KRX 종가 수집 스케줄러 및 기간 성과/TWR
+  - [realized-gains-history-ko.md](docs/realized-gains-history-ko.md), [realized-report-improvement-ko.md](docs/realized-report-improvement-ko.md): 실현손익 및 청산 이력
+  - [holding-history-ko.md](docs/holding-history-ko.md), [crypto-1600-history-ko.md](docs/crypto-1600-history-ko.md): 종목별 수익률 그래프 및 가상자산 16시 이력
+  - [asset-group-allocation-ko.md](docs/asset-group-allocation-ko.md): 자산군 목표 비중 및 리밸런싱 보호 정책
+  - [investment-execution-plan-ko.md](docs/investment-execution-plan-ko.md), [PORTFOLIO_WORKFLOW.md](docs/PORTFOLIO_WORKFLOW.md): 투자 실행 워크플로우 및 포트폴리오 운용 흐름
+  - [LOADING_IMPROVEMENTS.md](docs/LOADING_IMPROVEMENTS.md), [batched-loading-ko.md](docs/batched-loading-ko.md), [maintenance-refactor-2-6-ko.md](docs/maintenance-refactor-2-6-ko.md): 성능·로딩 최적화 및 유지보수 리팩토링 이력
