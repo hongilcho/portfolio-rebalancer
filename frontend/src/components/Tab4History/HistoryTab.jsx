@@ -42,6 +42,7 @@ export default function HistoryTab({
   performance,
   onOpenAnalysis,
   executionContext=null, embedded=false, active=true, onExecutionChanged, onExitExecution, onBusyChange, onRecorded, inputScope='', refreshRevision=0,
+  externalCashReview=null, externalHistoryAction=null,
 }) {
   const storage=useMemo(()=>draftStorage(inputScope),[inputScope]);
   const task=executionContext?.step;
@@ -100,6 +101,26 @@ export default function HistoryTab({
   const [correctionResult,setCorrectionResult]=useState(null);
   const [correctionReset,setCorrectionReset]=useState(null);
   const [cashReview,setCashReview]=useState(null);
+  const handledExternalCash=useRef(null);
+  const handledExternalAction=useRef(null);
+  useEffect(()=>{
+    if(!externalCashReview || embedded || externalCashReview.portfolioId!==currentPortfolioId)return;
+    if(handledExternalCash.current===externalCashReview.key)return;
+    handledExternalCash.current=externalCashReview.key;
+    setView('input');
+    setCashReview(externalCashReview);
+  },[externalCashReview,embedded,currentPortfolioId]);
+  useEffect(()=>{
+    if(!externalHistoryAction || embedded || externalHistoryAction.portfolioId!==currentPortfolioId)return;
+    if(handledExternalAction.current===externalHistoryAction.key)return;
+    handledExternalAction.current=externalHistoryAction.key;
+    setView('input');
+    if(externalHistoryAction.type==='cma'){
+      requestAnimationFrame(()=>document.querySelector('.cma-income-panel')?.scrollIntoView?.({behavior:'smooth',block:'start'}));
+    }else if(externalHistoryAction.type==='ledger'){
+      requestAnimationFrame(()=>document.getElementById('history-input-panel')?.scrollIntoView?.({behavior:'smooth',block:'start'}));
+    }
+  },[externalHistoryAction,embedded,currentPortfolioId]);
   const returnToCashInput=()=>{setView('input');setMethod('nh');requestAnimationFrame(()=>document.getElementById('history-input-panel')?.scrollIntoView?.({behavior:'smooth',block:'start'}));};
   const correctionCompleted=useCallback(result=>{setCorrectionResult(result);setNoticeCorrection(null);},[]);
   const [method,setMethod]=useState(()=>{

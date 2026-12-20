@@ -21,8 +21,10 @@ export default function CashSettlementPanel({portfolioId,accounts,disabled=false
     if(!reviewRequest || handledReview.current===reviewRequest.key)return;
     handledReview.current=reviewRequest.key;setOpen(true);
     if(pending){setMessage('저장 결과가 확인되지 않은 정정이 있습니다. 기존 요청의 결과를 먼저 확인해주세요.');return;}
-    revision.current++;setReviewSource(reviewRequest);setAid(reviewRequest.accountId);setCurrency('KRW');
-    setBalance(reviewRequest.balance==null?'':String(reviewRequest.balance));setClassification('BALANCE_SETTLEMENT');
+    revision.current++;setReviewSource(reviewRequest);setAid(reviewRequest.accountId);
+    setCurrency(reviewRequest.currency==='USD'?'USD':'KRW');
+    setBalance(reviewRequest.balance==null?'':String(reviewRequest.balance));
+    setClassification(reviewRequest.classification==='COST_SETTLEMENT'?'COST_SETTLEMENT':'BALANCE_SETTLEMENT');
     setReason(reviewRequest.reason);setRate('');setContext(null);setPreview(null);setMessage('');setCompleted(false);setReviewedBalance(false);
     panel.current?.scrollIntoView?.({behavior:'smooth',block:'start'});
   },[reviewRequest,pending]);
@@ -50,7 +52,9 @@ export default function CashSettlementPanel({portfolioId,accounts,disabled=false
   return <details ref={panel} className="section-card cash-settlement-panel" open={open||Boolean(pending)} onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>예수금 차이 정산 <span className="history-muted">가끔 한 번, 모아서 확인</span></summary>
     <p>증권사 잔고와 남은 차이만 정산합니다. 국내는 D+2, 해외는 결제 예정 거래가 반영된 잔고끼리 비교해주세요.</p>
-    {reviewSource && <p role="status">CMA 잔고 확인에서 이어왔습니다. 이체를 이미 했다면 누락 이체를 먼저 확인하고, 정정할 현재 잔고는 MTS에서 다시 확인해주세요.</p>}
+    {reviewSource && <p role="status">{reviewSource.source==='namuh_check'
+      ? '나무 자동 대조(07:30·16:00)에서 이어왔습니다. 결제 대기(D+2/T+1)와 누락된 매매·입출금이 없는지 확인한 뒤 정산해주세요.'
+      : 'CMA 잔고 확인에서 이어왔습니다. 이체를 이미 했다면 누락 이체를 먼저 확인하고, 정정할 현재 잔고는 MTS에서 다시 확인해주세요.'}</p>}
     <fieldset disabled={busy||disabled||Boolean(pending)} className="settlement-fields">
       <label>계좌<select className="input-select" value={aid} onChange={e=>edit(setAid,e.target.value)}><option value="">계좌 선택</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.account_alias}</option>)}</select></label>
       <label>통화<select className="input-select" value={currency} onChange={e=>edit(setCurrency,e.target.value)}><option>KRW</option><option>USD</option></select></label>

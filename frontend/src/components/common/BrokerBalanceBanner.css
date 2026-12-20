@@ -1,0 +1,110 @@
+.broker-balance-banner {
+  margin-bottom: 16px;
+  border-left: 4px solid var(--accent-warning, #f59e0b);
+  padding: 14px 16px;
+}
+
+.broker-balance-banner.is-material {
+  border-left-color: var(--accent-danger, #ef4444);
+}
+
+.broker-balance-banner.is-matched {
+  border-left-color: var(--accent-success, #22c55e);
+  padding: 10px 14px;
+}
+
+.broker-balance-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.broker-balance-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.broker-balance-meta {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.broker-balance-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.broker-balance-item {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--bg-secondary, rgba(148, 163, 184, 0.06));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.broker-balance-item-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.broker-balance-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.broker-balance-badge.tone-micro {
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--accent-warning, #d97706);
+}
+
+.broker-balance-badge.tone-credit {
+  background: rgba(59, 130, 246, 0.16);
+  color: var(--accent-primary, #2563eb);
+}
+
+.broker-balance-badge.tone-material,
+.broker-balance-badge.tone-error {
+  background: rgba(239, 68, 68, 0.16);
+  color: var(--accent-danger, #dc2626);
+}
+
+.broker-balance-diffs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 0.88rem;
+}
+
+.broker-balance-reason {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.broker-balance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.broker-balance-error {
+  margin: 8px 0 0;
+  font-size: 0.84rem;
+  color: var(--accent-danger, #ef4444);
+}

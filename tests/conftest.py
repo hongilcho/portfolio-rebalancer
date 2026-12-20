@@ -20,6 +20,7 @@ for key, value in {
     "CMA_INTEREST_ENABLED": "0",
     "CMA_INTEREST_WRITES_ENABLED": "0",
     "CMA_DIAGNOSTICS_ENABLED": "0",
+    "BROKER_BALANCE_CHECK_ENABLED": "0",
     "PORTFOLIO_DB_SECURITY_ENABLED": "0",
     "SUPABASE_URL": "",
     "APP_PASSWORD": "test-only",

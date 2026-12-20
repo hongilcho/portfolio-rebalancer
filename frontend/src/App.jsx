@@ -31,6 +31,7 @@ import Header from './components/Header';
 import AuthModal from './components/AuthModal';
 import DashboardTab from './components/Tab1Dashboard/DashboardTab';
 import ViewLoading from './components/common/ViewLoading';
+import BrokerBalanceBanner from './components/common/BrokerBalanceBanner';
 import DeferredDialog from './components/common/DeferredDialog';
 import { useMarketRevalidation } from './utils/useMarketRevalidation';
 import { usePortfolioPerformance } from './utils/usePortfolioPerformance';
@@ -152,15 +153,73 @@ export default function App() {
   dashboardDataRef.current = dashboardData;
 
   const [childRefreshKey, setChildRefreshKey] = useState(0);
+  const [brokerChecks, setBrokerChecks] = useState(null);
+  const [brokerChecksRunning, setBrokerChecksRunning] = useState(false);
+  const [brokerChecksError, setBrokerChecksError] = useState('');
+  const [externalCashReview, setExternalCashReview] = useState(null);
+  const [externalHistoryAction, setExternalHistoryAction] = useState(null);
+  const brokerCheckSeq = useRef(0);
+  const refreshBrokerChecks = useCallback(async (pid) => {
+    if (!pid || pid === 'all' || pid === 'crypto') {
+      setBrokerChecks(null);
+      return;
+    }
+    const seq = ++brokerCheckSeq.current;
+    try {
+      const res = await api.getBrokerBalanceChecks(pid);
+      if (seq === brokerCheckSeq.current && pid === currentPortfolioIdRef.current) {
+        setBrokerChecks(res);
+        setBrokerChecksError('');
+      }
+    } catch {
+      if (seq === brokerCheckSeq.current && pid === currentPortfolioIdRef.current) {
+        setBrokerChecks(null);
+      }
+    }
+  }, []);
+  const handleRunBrokerCheck = async () => {
+    const pid = currentPortfolioIdRef.current;
+    if (!pid || pid === 'all' || pid === 'crypto' || brokerChecksRunning) return;
+    setBrokerChecksRunning(true);
+    setBrokerChecksError('');
+    try {
+      const res = await api.runBrokerBalanceChecks({ portfolio_id: pid });
+      if (pid === currentPortfolioIdRef.current) setBrokerChecks(res);
+    } catch (err) {
+      if (pid === currentPortfolioIdRef.current) setBrokerChecksError(err.message || '나무 잔고 대조 실행에 실패했습니다.');
+    } finally {
+      setBrokerChecksRunning(false);
+    }
+  };
+  const handleDismissBrokerCheck = async (checkId) => {
+    try {
+      await api.dismissBrokerBalanceCheck(checkId);
+      await refreshBrokerChecks(currentPortfolioIdRef.current);
+    } catch (err) {
+      setBrokerChecksError(err.message || '알림 숨김 처리에 실패했습니다.');
+    }
+  };
+  const handleOpenBrokerSettlement = (req) => {
+    setExternalCashReview({ ...req, key: crypto.randomUUID() });
+    setHistoryMounted(true);
+    setActiveTab('tab4');
+  };
+  const handleOpenBrokerAction = (type, item) => {
+    setExternalHistoryAction({ type, portfolioId: item.portfolio_id || currentPortfolioIdRef.current, accountId: item.account_id, key: crypto.randomUUID() });
+    setHistoryMounted(true);
+    setActiveTab('tab4');
+  };
   const investment=useInvestmentExecution(currentPortfolioId,activeTab==='tab8',isAuthenticated,childRefreshKey);
   const closeExecutionInput=()=>setExecutionInput(null);
   const openInvestment=selection=>{setExecutionInput(null);setExecutionSelection(selection);setActiveTab('tab8');};
   const requestSequence = useRef(0);
   useEffect(() => onAuthExpired(() => {
     requestSequence.current++;
+    brokerCheckSeq.current++;
     setIsAuthenticated(false);
     setDashboardData(null);
     setLoadedBundle(null);
+    setBrokerChecks(null);
     setAssets([]);
     setAccounts([]);
     setPricesData(null);
@@ -226,6 +285,7 @@ export default function App() {
   const reloadAfterSave = async () => {
     const result = await loadAllData(false,currentPortfolioIdRef.current);
     if (result?.error) throw result.error;
+    refreshBrokerChecks(currentPortfolioIdRef.current);
   };
 
   useEffect(() => {
@@ -233,6 +293,15 @@ export default function App() {
       loadAllData(false, currentPortfolioId);
     }
   }, [isAuthenticated, currentPortfolioId, loadAllData]);
+
+  useEffect(() => {
+    setBrokerChecksError('');
+    if (isAuthenticated && !['all', 'crypto'].includes(currentPortfolioId)) {
+      refreshBrokerChecks(currentPortfolioId);
+    } else {
+      setBrokerChecks(null);
+    }
+  }, [isAuthenticated, currentPortfolioId, childRefreshKey, refreshBrokerChecks]);
 
   useMarketRevalidation(dashboardData?.market_status, () => loadAllData(false, currentPortfolioId),
     currentPortfolioId, isAuthenticated && !refreshing && !['all', 'crypto'].includes(currentPortfolioId));
@@ -326,6 +395,19 @@ export default function App() {
             </div>
           ) : (
             <main>
+              {(activeTab === 'tab1' || activeTab === 'tab4') && (
+                <BrokerBalanceBanner
+                  data={brokerChecks}
+                  running={brokerChecksRunning}
+                  error={brokerChecksError}
+                  showWhenMatched={activeTab === 'tab4'}
+                  onRunCheck={handleRunBrokerCheck}
+                  onDismiss={handleDismissBrokerCheck}
+                  onSettle={handleOpenBrokerSettlement}
+                  onReviewCma={(item) => handleOpenBrokerAction('cma', item)}
+                  onReviewLedger={(item) => handleOpenBrokerAction('ledger', item)}
+                />
+              )}
               <Suspense fallback={<ViewLoading />}>
                 {activeTab === 'tab1' && (
                   <DashboardTab
@@ -375,6 +457,7 @@ export default function App() {
                     pricesData={pricesData} currentPortfolioId={currentPortfolioId} performance={performance}
                     onOpenAnalysis={()=>setActiveTab('tab6')} onSaved={reloadAfterSave} onBusyChange={historyBusy}
                     active={activeTab==='tab4'} refreshRevision={childRefreshKey}
+                    externalCashReview={externalCashReview} externalHistoryAction={externalHistoryAction}
                     onExecutionChanged={investment.available===true?investment.refresh:undefined}/>
                 </div>}
                 {executionInput && <div hidden={activeTab!=='tab8'} className="execution-journal-input">

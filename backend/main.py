@@ -34,6 +34,7 @@ from logic.dividend_fetcher import prepare_dividend_cache
 from backend.services import market_service
 from backend.close_performance import start_scheduler
 from backend.cma_interest import start_scheduler as start_cma_scheduler
+from backend.broker_balance_check import start_scheduler as start_broker_check_scheduler
 from backend.routers import cma
 from backend.routers import cma_diagnostics
 from logic.crypto_price_fetcher import get_crypto_prices
@@ -63,11 +64,15 @@ async def lifespan(app: FastAPI):
     threading.Thread(target=_background_dividend_warmup, daemon=True).start()
     stop, close_thread = start_scheduler()
     cma_stop, cma_thread = start_cma_scheduler()
+    broker_stop, broker_thread = start_broker_check_scheduler()
     try:
         yield
     finally:
         stop.set()
         cma_stop.set()
+        broker_stop.set()
+        if broker_thread:
+            broker_thread.join(timeout=1)
         if cma_thread:
             cma_thread.join(timeout=1)
         # Provider requests are bounded; DB leases survive a forced shutdown.
