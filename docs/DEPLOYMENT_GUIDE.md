@@ -68,6 +68,7 @@ portfolio-rebalancer-api.duckdns.org {
 | `PORTFOLIO_LOAD_CONFIG_FILES` | **필수** | 운영 서버는 `0` (로컬 `.env` / `secrets.toml` 로딩 차단) |
 | `PORTFOLIO_DB_SECURITY_ENABLED` | **필수** | 운영 서버는 `1` (시작 시 RLS/권한 보안 검증 활성화) |
 | `PERFORMANCE_CLOSE_SCHEDULER_ENABLED` | **필수** | AWS 주운영 서버만 `1` (로컬·Render 대기는 반드시 `0`) |
+| `PORTFOLIO_MCP_READONLY_TOKEN` | 선택 | 원격 MCP(`/mcp`, Streamable HTTP) 및 `/api/readonly/*` 전용 32자+ 읽기 전용 Bearer 토큰 (`APP_PASSWORD`/`APP_SESSION_SECRET`와 분리) |
 | `NAMUH_APP_KEY` / `NAMUH_APP_SECRET` | 선택 | NH투자증권 Namuh PLUG Open API 키/시크릿 |
 
 ### 2.5 SSH 접속 관리

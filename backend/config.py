@@ -52,3 +52,14 @@ SUPABASE_URL, APP_PASSWORD, NAMUH_APP_KEY, NAMUH_APP_SECRET = load_config()
 
 # Session signing is separate from the login password; never sent to the browser.
 APP_SESSION_SECRET = os.getenv("APP_SESSION_SECRET", "")
+
+# Dedicated read-only Bearer token for remote MCP (/mcp) and fallback /api/readonly/* endpoints.
+# Must be distinct from APP_PASSWORD and APP_SESSION_SECRET.
+PORTFOLIO_MCP_READONLY_TOKEN = os.getenv("PORTFOLIO_MCP_READONLY_TOKEN", "")
+
+
+def get_mcp_readonly_token() -> str:
+    env_val = os.getenv("PORTFOLIO_MCP_READONLY_TOKEN")
+    if env_val is not None:
+        return env_val.strip()
+    return (PORTFOLIO_MCP_READONLY_TOKEN or "").strip()

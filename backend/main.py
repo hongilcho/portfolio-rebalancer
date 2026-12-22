@@ -40,6 +40,7 @@ from backend.routers import cma_diagnostics
 from logic.crypto_price_fetcher import get_crypto_prices
 from backend.security import ApiAuthenticationMiddleware, validate_settings, cors_origins
 from backend.routers import auth, market, dashboard, accounts, assets, holdings, rebalance, trades, sync, crypto, portfolios, system
+from backend.routers import mcp as mcp_router, readonly as readonly_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -118,7 +119,7 @@ app.add_middleware(
     allow_origins=cors_origins(),
     allow_credentials=False,
     allow_methods=["*"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "Accept", "Mcp-Protocol-Version", "Mcp-Session-Id"],
 )
 
 # Register Routers
@@ -144,6 +145,8 @@ app.include_router(activity.router)
 app.include_router(ledger_adjustments.router)
 app.include_router(deposits.router)
 app.include_router(investments.router)
+app.include_router(mcp_router.router)
+app.include_router(readonly_router.router)
 
 @app.get("/api/health")
 def health_check():

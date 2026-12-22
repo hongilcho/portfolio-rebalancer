@@ -25,6 +25,7 @@ for key, value in {
     "SUPABASE_URL": "",
     "APP_PASSWORD": "test-only",
     "APP_SESSION_SECRET": "synthetic-session-secret-for-tests-only-32",
+    "PORTFOLIO_MCP_READONLY_TOKEN": "",
     "NAMUH_APP_KEY": "",
     "NAMUH_APP_SECRET": "",
 }.items():

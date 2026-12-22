@@ -87,25 +87,106 @@ def require_session(request: Request):
     return verify_token(parts[1])
 
 
+def is_readonly_surface(path: str) -> bool:
+    return path == "/mcp" or path.startswith("/api/readonly/") or path == "/api/readonly"
+
+
+def require_readonly_token(request: Request):
+    host = request.client.host if request.client and request.client.host else "unknown"
+    authorization = request.headers.get("authorization", "")
+    parts = authorization.split()
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        readonly_auth_limiter.record_failure(host)
+        raise HTTPException(401, "읽기 전용 인증 토큰이 필요합니다.", headers={"WWW-Authenticate": "Bearer"})
+
+    configured = config.get_mcp_readonly_token()
+    if (
+        len(configured) < 32
+        or configured == (config.APP_PASSWORD or "").strip()
+        or configured == (config.APP_SESSION_SECRET or "").strip()
+    ):
+        raise HTTPException(503, "읽기 전용 원격 API가 설정되지 않았습니다.")
+
+    if not hmac.compare_digest(parts[1], configured):
+        readonly_auth_limiter.record_failure(host)
+        raise HTTPException(401, "읽기 전용 인증 토큰이 유효하지 않습니다.", headers={"WWW-Authenticate": "Bearer"})
+    return {"sub": "readonly_remote", "scope": "read_only"}
+
+
 class ApiAuthenticationMiddleware:
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and (scope["method"], scope["path"]) not in PUBLIC_ENDPOINTS:
-            try:
-                require_session(Request(scope))
-            except HTTPException as exc:
-                response = JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
-                response.headers["Cache-Control"] = "no-store"
-                await response(scope, receive, send)
-                return
+            method = scope["method"]
+            path = scope["path"]
+            if is_readonly_surface(path):
+                # Enforce strict read-only HTTP methods on /api/readonly/* and Streamable HTTP on /mcp.
+                if path.startswith("/api/readonly") and method not in ("GET", "HEAD"):
+                    response = JSONResponse(
+                        {"detail": "읽기 전용 경로에서는 조회(GET) 요청만 허용됩니다."},
+                        status_code=405,
+                        headers={"Allow": "GET, HEAD", "Cache-Control": "no-store"},
+                    )
+                    await response(scope, receive, send)
+                    return
+                if path == "/mcp" and method not in ("POST", "GET", "DELETE"):
+                    response = JSONResponse(
+                        {"detail": "허용되지 않은 메서드입니다."},
+                        status_code=405,
+                        headers={"Allow": "POST, GET, DELETE", "Cache-Control": "no-store"},
+                    )
+                    await response(scope, receive, send)
+                    return
+                try:
+                    require_readonly_token(Request(scope))
+                except HTTPException as exc:
+                    response = JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+                    response.headers["Cache-Control"] = "no-store"
+                    await response(scope, receive, send)
+                    return
+            else:
+                try:
+                    require_session(Request(scope))
+                except HTTPException as exc:
+                    response = JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+                    response.headers["Cache-Control"] = "no-store"
+                    await response(scope, receive, send)
+                    return
         async def no_store(message):
             if scope["type"] == "http" and message["type"] == "http.response.start":
                 message["headers"] = [(k, v) for k, v in message.get("headers", []) if k.lower() != b"cache-control"]
                 message["headers"].append((b"cache-control", b"no-store"))
             await send(message)
         await self.app(scope, receive, no_store)
+
+
+class ReadonlyAuthLimiter:
+    """Rate-limit failed Bearer auth attempts on /mcp and /api/readonly/* without throttling valid calls."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.failures = OrderedDict()
+
+    def record_failure(self, host):
+        now = time.monotonic()
+        with self.lock:
+            entries = self.failures.setdefault(host, deque())
+            self.failures.move_to_end(host)
+            while len(self.failures) > 256:
+                self.failures.popitem(last=False)
+            while entries and entries[0] <= now - 300:
+                entries.popleft()
+            entries.append(now)
+            if len(entries) > 20:
+                raise HTTPException(
+                    429,
+                    "읽기 전용 인증 실패가 너무 많습니다. 5분 뒤 다시 시도해주세요.",
+                    headers={"Retry-After": "300"},
+                )
+
+
+readonly_auth_limiter = ReadonlyAuthLimiter()
 
 
 class LoginLimiter:
