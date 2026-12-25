@@ -4,16 +4,42 @@ import math
 
 GROUPS = (
     ('equity', '주식', 60),
-    ('us10_open', '미국 10년 국채 · 환노출', 13),
-    ('us10_hedged', '미국 10년 국채 · 환헤지', 12),
-    ('us30_open', '미국 30년 국채 · 환노출', 5),
+    ('us_bond', '미국채권', 30),
     ('gold', '금(대체투자)', 10),
 )
 GROUP_IDS = {key for key, _, _ in GROUPS}
+V2_GROUP_IDS = {'equity', 'us10_open', 'us10_hedged', 'us30_open', 'gold'}
+LEGACY_BOND_GROUP_IDS = ('us10_open', 'us10_hedged', 'us30_open')
+
+
+def _compact_name(asset):
+    return ''.join(str(asset.get('name') or '').upper().split())
+
+
+def is_us10_open_bond(asset):
+    """True only for unhedged US 10-year Treasury ETFs eligible for new bond purchases."""
+    name = _compact_name(asset)
+    hedged = '(H)' in name or '환헤지' in name
+    ten_year = any(token in name for token in ('미국10년국채', '미국채10년', '10년국채'))
+    return ten_year and not hedged
+
+
+def is_legacy_bond(asset, group_id=None):
+    """True for non-10Y-unhedged US bonds (e.g., 30Y or hedged) protected from buy/sell recommendations."""
+    name = _compact_name(asset)
+    if is_us10_open_bond(asset):
+        return False
+    if group_id == 'us_bond':
+        return True
+    if any(token in name for token in ('미국30년국채', '30년국채')):
+        return True
+    if ('미국10년국채' in name or '미국채10년' in name) and ('(H)' in name or '환헤지' in name):
+        return True
+    return False
 
 
 def normalize(policy):
-    """Read the earlier local six-group draft without rewriting stored records."""
+    """Read earlier v1 (6-group) and v2 (5-group) policies as v3 (3-group) without mutating stored records."""
     if not isinstance(policy, dict) or type(policy.get('version')) is not int:
         raise ValueError('자산군 설정 형식을 확인해주세요.')
     result = deepcopy(policy)
@@ -21,7 +47,7 @@ def normalize(policy):
         groups = result.get('groups')
         if (not isinstance(groups, list) or len(groups) != 6
                 or any(not isinstance(g, dict) or not isinstance(g.get('id'), str) for g in groups)
-                or {g['id'] for g in groups} != GROUP_IDS | {'commodities'}):
+                or {g['id'] for g in groups} != V2_GROUP_IDS | {'commodities'}):
             raise ValueError('기존 자산군 설정을 확인해주세요.')
         commodity = next(g for g in groups if g['id'] == 'commodities')
         if commodity.get('target_weight') != 0:
@@ -34,12 +60,42 @@ def normalize(policy):
             if entry.get('group_id') == 'commodities':
                 entry['group_id'] = 'gold'
         result['version'] = 2
-    if result['version'] != 2:
+    if result['version'] == 2:
+        groups = result.get('groups')
+        if (not isinstance(groups, list) or len(groups) != len(V2_GROUP_IDS)
+                or any(not isinstance(g, dict) or not isinstance(g.get('id'), str) for g in groups)
+                or {g['id'] for g in groups} != V2_GROUP_IDS):
+            raise ValueError('기존 자산군 설정을 확인해주세요.')
+        by_id = {g['id']: g for g in groups}
+        bond_weights = [by_id[key].get('target_weight') for key in LEGACY_BOND_GROUP_IDS]
+        if any(isinstance(w, bool) or not isinstance(w, (int, float)) or not math.isfinite(w) for w in bond_weights):
+            raise ValueError('목표비중은 0~100 사이의 숫자여야 합니다.')
+        bond_weight = round(sum(bond_weights), 6)
+        bond_buy = by_id['us10_open'].get('buy_asset_id')
+        result['groups'] = [
+            by_id['equity'],
+            {'id': 'us_bond', 'name': '미국채권', 'target_weight': bond_weight, 'buy_asset_id': bond_buy},
+            {**by_id['gold'], 'name': '금(대체투자)'},
+        ]
+        entries = result.get('assignments')
+        if not isinstance(entries, dict) or any(not isinstance(e, dict) for e in entries.values()):
+            raise ValueError('종목의 자산군 연결을 확인해주세요.')
+        for aid, entry in entries.items():
+            if entry.get('group_id') in LEGACY_BOND_GROUP_IDS:
+                entry['group_id'] = 'us_bond'
+                if bond_buy and str(aid) == str(bond_buy):
+                    entry['allow_buy'] = True
+                else:
+                    entry['allow_buy'] = False
+                    entry['allow_sell'] = False
+        result['version'] = 3
+    if result['version'] != 3:
         raise ValueError('자산군 설정 형식을 확인해주세요.')
     if isinstance(result.get('groups'), list):
+        canonical_names = {key: name for key, name, _ in GROUPS}
         for group in result['groups']:
-            if isinstance(group, dict) and group.get('id') == 'gold':
-                group['name'] = '금(대체투자)'
+            if isinstance(group, dict) and group.get('id') in canonical_names:
+                group['name'] = canonical_names[group['id']]
     return result
 
 
@@ -49,7 +105,7 @@ def validate(policy, assets, accounts):
     if (not isinstance(groups, list) or len(groups) != len(GROUPS)
             or any(not isinstance(g, dict) or not isinstance(g.get('id'), str) for g in groups)
             or {g['id'] for g in groups} != GROUP_IDS):
-        raise ValueError('다섯 자산군을 중복 없이 설정해주세요.')
+        raise ValueError('세 자산군(주식·미국채권·금(대체투자))을 중복 없이 설정해주세요.')
     total = 0
     for group in groups:
         weight = group.get('target_weight')
@@ -69,12 +125,14 @@ def validate(policy, assets, accounts):
         if any(type(entry.get(key)) is not bool for key in ('allow_buy', 'allow_sell')):
             raise ValueError('매수·매도 추천 허용 여부를 확인해주세요.')
         asset = asset_map[aid]
-        name = ''.join(asset.get('name', '').upper().split())
-        legacy = str(asset['ticker']).upper() == 'PDBC'
-        legacy = legacy or any(word in name for word in ('나스닥100', '배당다우존스', 'CSI300', '차이나H'))
-        legacy = legacy or (entry['group_id'] == 'equity' and str(asset['ticker']).upper() != 'VT')
-        if legacy and (entry['allow_buy'] or entry['allow_sell']):
+        name = _compact_name(asset)
+        legacy_eq = str(asset['ticker']).upper() == 'PDBC'
+        legacy_eq = legacy_eq or any(word in name for word in ('나스닥100', '배당다우존스', 'CSI300', '차이나H'))
+        legacy_eq = legacy_eq or (entry['group_id'] == 'equity' and str(asset['ticker']).upper() != 'VT')
+        if legacy_eq and (entry['allow_buy'] or entry['allow_sell']):
             raise ValueError('기존 주식형 ETF와 원자재는 신규 매수·자동 매도 추천에서 제외합니다.')
+        if is_legacy_bond(asset, entry['group_id']) and (entry['allow_buy'] or entry['allow_sell']):
+            raise ValueError('미국 10년 환노출 국채 외 미국 채권은 신규 매수·자동 매도 추천에서 제외합니다.')
         if str(asset['ticker']).upper() == 'PDBC' and entry['group_id'] != 'gold':
             raise ValueError('PDBC는 금(대체투자) 자산군에 연결해주세요.')
     for group in groups:
@@ -88,6 +146,8 @@ def validate(policy, assets, accounts):
         if buy and (not asset_map[buy].get('is_active', True) or asset_map[buy].get('is_deposit')
                     or asset_map[buy].get('include_in_rebalance') is False):
             raise ValueError('신규 매수상품은 리밸런싱에 포함된 활성 투자 종목이어야 합니다.')
+        if group['id'] == 'us_bond' and buy and not is_us10_open_bond(asset_map[buy]):
+            raise ValueError('미국채권 신규 매수상품은 미국 10년 환노출 국채만 선택할 수 있습니다.')
     if type(policy.get('include_cma_cash')) is not bool:
         raise ValueError('CMA 예수금 포함 여부를 확인해주세요.')
     return policy

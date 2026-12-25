@@ -2,18 +2,24 @@ import React, {useState} from 'react';
 import {api} from '../../utils/api';
 import './AllocationSettings.css';
 
-import {allocationGroups as groups,normalizeAllocationPolicy} from '../../utils/assetAllocation';
-const protectedAsset = (asset, group) => /나스닥100|배당다우존스|CSI300|차이나H/.test(asset.name.replaceAll(' ',''))
-  || asset.ticker.toUpperCase()==='PDBC' || group==='commodities'
-  || (group==='equity' && asset.ticker.toUpperCase()!=='VT');
+import {allocationGroups as groups,isUs10OpenBond,normalizeAllocationPolicy} from '../../utils/assetAllocation';
+const protectedAsset = (asset, group) => {
+  const ticker = String(asset.ticker || '').toUpperCase();
+  const name = String(asset.name || '').toUpperCase().replaceAll(' ', '');
+  if (/나스닥100|배당다우존스|CSI300|차이나H/.test(name) || ticker === 'PDBC' || group === 'commodities') return true;
+  if (group === 'equity' && ticker !== 'VT') return true;
+  if (group === 'us_bond' && !isUs10OpenBond(asset)) return true;
+  if (/미국30년국채|30년국채/.test(name)) return true;
+  if (/미국10년국채|미국채10년/.test(name) && /\(H\)|환헤지/.test(name)) return true;
+  return false;
+};
 
 function suggestedGroup(asset) {
-  const ticker=asset.ticker.toUpperCase(), name=asset.name.replaceAll(' ','');
+  const ticker=String(asset.ticker || '').toUpperCase(), name=String(asset.name || '').replaceAll(' ','');
   if(ticker==='PDBC')return 'gold';
   if(ticker==='M04020000')return 'gold';
   if(ticker==='VT' || /나스닥100|배당다우존스|CSI300|차이나H/.test(name))return 'equity';
-  if(/미국10년국채/.test(name))return /\(H\)|환헤지/.test(name)?'us10_hedged':'us10_open';
-  if(/미국30년국채/.test(name) && !/\(H\)|환헤지/.test(name))return 'us30_open';
+  if(/미국\d*년국채|미국채|미국국채|트레저리/.test(name) || ['TLT','IEF','SHY','EDV','TMF','SGOV'].includes(ticker))return 'us_bond';
   return '';
 }
 
@@ -24,11 +30,11 @@ function initialPolicy(assets) {
   }).filter(([,entry])=>entry));
   const configured=groups.map(([id,name,target_weight])=>{
     const buy=assets.find(asset=>assignments[asset.id]?.group_id===id
-      && !protectedAsset(asset,id) && asset.is_active!==false && asset.include_in_rebalance!==false && !asset.is_deposit && id!=='us10_hedged');
+      && !protectedAsset(asset,id) && asset.is_active!==false && asset.include_in_rebalance!==false && !asset.is_deposit);
     if(buy)assignments[buy.id].allow_buy=true;
     return {id,name,target_weight,buy_asset_id:buy?.id || null};
   });
-  return {version:2,include_cma_cash:false,groups:configured,assignments};
+  return {version:3,include_cma_cash:false,groups:configured,assignments};
 }
 
 export default function AllocationSettings({portfolioId,policy,assets,onSaved}) {
@@ -74,6 +80,7 @@ export default function AllocationSettings({portfolioId,policy,assets,onSaved}) 
             .map(a=><option key={a.id} value={a.id}>{a.name} ({a.ticker})</option>)}
         </select></label>
         {group.target_weight>0&&!group.buy_asset_id&&<p className="history-muted">목표 부족액을 표시합니다. 상품을 연결하면 매수를 계산할 수 있습니다.</p>}
+        {group.id==='us_bond'&&<p className="history-muted">보유 미국 채권 전체 평가액 합산 · 신규 매수는 미국 10년 환노출 국채로 단일화 (기존 채권 자동 매도 제외)</p>}
         {group.id==='gold'&&<p className="history-muted">금과 PDBC 보유 평가액 합산 · PDBC 신규 매수·자동 매도 추천 중단</p>}
       </div>)}</div>
       <label className="history-check"><input type="checkbox" checked={draft.include_cma_cash} onChange={e=>update({...draft,include_cma_cash:e.target.checked})}/>

@@ -214,6 +214,11 @@ def calculate(policy, assets, accounts, holdings, prices, fx, scenario, new_cash
             warnings.append(f"{row['name']} 목표 미달 {abs(row['drift_pct']):.2f}%p · {reason}")
     if any(str(a['ticker']).upper() == 'PDBC' and asset_values[str(a['id'])] > 0 for a in assets):
         warnings.insert(0, 'PDBC 보유분은 금(대체투자)에 합산하고 신규 매수·자동 매도 추천은 중단합니다.')
+    if any(assignments.get(str(a['id']), {}).get('group_id') == 'us_bond'
+           and not assignments.get(str(a['id']), {}).get('allow_buy')
+           and not assignments.get(str(a['id']), {}).get('allow_sell')
+           and asset_values[str(a['id'])] > 0 for a in assets):
+        warnings.insert(0, '기존 미국 채권 보유분은 미국채권에 합산하고 신규 매수는 미국 10년 환노출 국채로 단일화합니다.')
     if not needs_rebalance:
         warnings.append('모든 자산군이 허용 괴리율 이내입니다.')
     transfers = [dict(account_id=aid, account_alias=inputs.accounts[aid]['account_alias'], type=kind,
