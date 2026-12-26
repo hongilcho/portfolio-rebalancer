@@ -14,13 +14,8 @@ import {
   summarizeTaxAdvantagedLimits,
   resolvePriorityBuyTarget,
   partitionHoldingsForCalmView,
+  computeTargetEquilibriumQuantity,
 } from '../src/utils/calmMetrics.js';
-import {
-  computeAutoMilestone,
-  resolveQuantityMilestone,
-  saveCustomMilestone,
-  readCustomMilestones,
-} from '../src/utils/quantityMilestones.js';
 
 function createMemoryStorage(seed = {}) {
   const map = new Map(Object.entries(seed));
@@ -115,28 +110,71 @@ test('[P0-2] priority buy target finds most negative diff_krw group and buyable 
   assert.deepEqual(priority.primary.buyableNames, ['ACE 미국10년국채액티브']);
 });
 
-test('[P1-5] quantity milestones compute next round targets and persist custom user targets', () => {
-  assert.equal(computeAutoMilestone(84), 100);
-  assert.equal(computeAutoMilestone(25), 50);
-  assert.equal(computeAutoMilestone(1156), 1500);
+test('[방안 B] target-weight equilibrium quantity reflects portfolio allocation shortfall, balance, and overweight hold', () => {
+  const allocation = {
+    mode: 'GROUPS',
+    total_value: 95000000,
+    groups: [
+      {
+        group_id: 'equity',
+        name: '주식',
+        eval_amount: 59000000,
+        weight_pct: 62.1,
+        target_weight_pct: 60.0,
+        drift_pct: 2.1,
+        members: [{ asset_id: 'vt', name: 'VT', eval_amount: 59000000, allow_buy: true }],
+      },
+      {
+        group_id: 'us_bond',
+        name: '미국채권',
+        eval_amount: 24000000,
+        weight_pct: 25.3,
+        target_weight_pct: 30.0,
+        drift_pct: -4.7,
+        members: [
+          { asset_id: 'b10', name: 'ACE 미국10년국채액티브', eval_amount: 14000000, allow_buy: true },
+          { asset_id: 'b30', name: 'ACE 미국30년국채액티브', eval_amount: 10000000, allow_buy: false },
+        ],
+      },
+      {
+        group_id: 'gold',
+        name: '금(대체투자)',
+        eval_amount: 9000000,
+        weight_pct: 9.5,
+        target_weight_pct: 10.0,
+        drift_pct: -0.5,
+        members: [{ asset_id: 'gold', name: 'KRX 금현물', eval_amount: 9000000, allow_buy: true }],
+      },
+    ],
+  };
 
-  const auto84 = resolveQuantityMilestone(84);
-  assert.equal(auto84.target, 100);
-  assert.equal(auto84.pct, 84);
-  assert.equal(auto84.remaining, 16);
-  assert.equal(auto84.isCustom, false);
+  // Underweight bond: target 28.5M vs current 24M => +4.5M gap / 12,110 KRW = +372 shares (1,156 -> 1,528)
+  const bondEq = computeTargetEquilibriumQuantity(
+    { asset_id: 'b10', quantity: 1156, eval_amount: 14000000, current_price: 12110, allocation_group_id: 'us_bond' },
+    { allocation }
+  );
+  assert.equal(bondEq.action.status, 'under');
+  assert.equal(bondEq.equilibriumQty, 1528);
+  assert.equal(bondEq.deltaQty, 372);
+  assert.equal(bondEq.gapKrw, 4500000);
 
-  const storage = createMemoryStorage();
-  saveCustomMilestone('VT', 200, storage);
-  const customMap = readCustomMilestones(storage);
-  assert.equal(customMap.VT, 200);
-  const custom84 = resolveQuantityMilestone(84, customMap.VT);
-  assert.equal(custom84.target, 200);
-  assert.equal(custom84.pct, 42);
-  assert.equal(custom84.isCustom, true);
+  // Overweight equity: target 57M vs current 59M => -2M gap / 702,380 KRW => equilibrium ~81 shares, hold buying
+  const vtEq = computeTargetEquilibriumQuantity(
+    { asset_id: 'vt', quantity: 84, eval_amount: 59000000, current_price: 702380, allocation_group_id: 'equity' },
+    { allocation }
+  );
+  assert.equal(vtEq.action.status, 'over');
+  assert.equal(vtEq.equilibriumQty, 81);
+  assert.equal(vtEq.progressPct, 100);
 
-  saveCustomMilestone('VT', null, storage);
-  assert.equal(readCustomMilestones(storage).VT, undefined);
+  // Balanced gold: target 9.5M vs current 9.0M => +0.5M gap / 360,000 KRW => equilibrium ~26g
+  const goldEq = computeTargetEquilibriumQuantity(
+    { asset_id: 'gold', quantity: 25, eval_amount: 9000000, current_price: 360000, allocation_group_id: 'gold' },
+    { allocation }
+  );
+  assert.equal(goldEq.action.status, 'balanced');
+  assert.equal(goldEq.equilibriumQty, 26);
+  assert.equal(goldEq.deltaQty, 1);
 });
 
 test('[P0-3] holdings partitioning splits buyable core assets, legacy diluting assets, and deposits', () => {
@@ -356,10 +394,13 @@ try {
     assert.ok(idxKpi4 < idxCoreCards, 'Core quantity cards must appear after KPI cards');
     assert.ok(idxCoreCards < idxLegacyAccordion, 'Legacy accordion must sit below core quantity cards');
 
-    // Verify quantity milestones & legacy summary
-    assert.match(calmHtml, /84 주 \/ 100 주/);
-    assert.match(calmHtml, /1,156 주 \/ 1,500 주/);
-    assert.match(calmHtml, /25 g \/ 50 g/);
+    // Verify single drift bar (정리안 1) and target-weight equilibrium quantities (방안 B)
+    assert.doesNotMatch(calmHtml, /calm-target-compare-track/);
+    assert.equal((calmHtml.match(/class="weight-drift-track"/g) || []).length, 3);
+    assert.match(calmHtml, /목표 비중\(60\.0%\) 충족 · 균형 기준\s*<strong>약 81 주<\/strong>/);
+    assert.match(calmHtml, /목표 비중\(30\.0%\) 균형:\s*<strong>1,156 주 \/ 약 1,528 주<\/strong>/);
+    assert.match(calmHtml, /약 \+372 주<\/strong>\s*추가 적립 여력 \(4,500,000 원\)/);
+    assert.match(calmHtml, /목표 비중\(10\.0%\) 균형:\s*<strong>25 g \/ 약 26 g<\/strong>/);
     assert.match(calmHtml, /기존 보유 종목 \(1개 · 합계 10,000,000 원 · 원금 9,000,000 원 · 자연 희석 중\)/);
     assert.doesNotMatch(calmHtml, /<details class="legacy-holdings-accordion" open/);
 

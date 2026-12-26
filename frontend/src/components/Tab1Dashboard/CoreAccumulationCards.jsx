@@ -2,48 +2,24 @@
  * 핵심 적립 자산 수량 중심 카드 그리드 (CoreAccumulationCards.jsx)
  * ================================================================
  * '매수 가능' 핵심 적립 종목(예: VT, ACE 미국10년국채액티브, KRX 금현물)을
- * 1순위: 보유 수량 (가장 큰 타이포그래피) + 다음 목표 수량 마일스톤 바
+ * 1순위: 보유 수량 (가장 큰 타이포그래피) + 목표 비중 달성 기준 균형 수량 가이드
  * 2순위: 누적 매수원금 & 현재 평가금액
  * 3순위: 무채색 접힘 보조 정보(평가손익 / 배당금 / 총수익률 / 환차 분해)
  * 위계로 렌더링합니다.
  */
 
-import React, { useState } from 'react';
-import { Target } from 'lucide-react';
+import React from 'react';
+import { Scale } from 'lucide-react';
 import { formatKRW, formatUSD, formatQuantity, formatPercent } from '../../utils/formatters';
-import {
-  milestoneStorageKeyForAsset,
-  readCustomMilestones,
-  saveCustomMilestone,
-  resolveQuantityMilestone,
-} from '../../utils/quantityMilestones';
+import { computeTargetEquilibriumQuantity } from '../../utils/calmMetrics';
 
 export default function CoreAccumulationCards({
   items = [],
   currencyMode = 'KRW',
+  allocation = null,
+  totalBaseKrw = 0,
 }) {
-  const [customMilestones, setCustomMilestones] = useState(() => readCustomMilestones());
-  const [editingKey, setEditingKey] = useState(null);
-  const [draftTarget, setDraftTarget] = useState('');
-
   if (!items || items.length === 0) return null;
-
-  const openMilestoneEditor = (assetKey, currentTarget) => {
-    setEditingKey(assetKey);
-    setDraftTarget(String(currentTarget || ''));
-  };
-
-  const handleSaveMilestone = (assetKey) => {
-    const updated = saveCustomMilestone(assetKey, draftTarget);
-    setCustomMilestones({ ...updated });
-    setEditingKey(null);
-  };
-
-  const handleResetMilestone = (assetKey) => {
-    const updated = saveCustomMilestone(assetKey, null);
-    setCustomMilestones({ ...updated });
-    setEditingKey(null);
-  };
 
   return (
     <div className="core-qty-grid" aria-label="핵심 적립 자산 수량 카드">
@@ -51,8 +27,7 @@ export default function CoreAccumulationCards({
         const isUs = item.market === 'US';
         const isUsdMode = currencyMode === 'USD' && isUs;
         const unit = item.unit || '주';
-        const assetKey = milestoneStorageKeyForAsset(item);
-        const milestone = resolveQuantityMilestone(item.quantity, customMilestones[assetKey]);
+        const equilibrium = computeTargetEquilibriumQuantity(item, { allocation, totalBaseKrw });
 
         const buyDisplay = isUsdMode ? formatUSD(item.buy_amount_usd) : formatKRW(item.buy_amount);
         const evalDisplay = isUsdMode ? formatUSD(item.eval_amount_usd) : formatKRW(item.eval_amount);
@@ -66,6 +41,13 @@ export default function CoreAccumulationCards({
           : `${profitVal > 0 ? '+' : ''}${formatKRW(item.profit_krw)}`;
         const hasDividend = (item.dividend_profit_krw || 0) > 0 || (item.dividend_profit_usd || 0) > 0;
 
+        const eqStatus = equilibrium?.action?.status || 'unknown';
+        const barColor = eqStatus === 'under'
+          ? 'var(--drift-under)'
+          : eqStatus === 'balanced'
+            ? 'var(--drift-balanced)'
+            : 'var(--drift-over)';
+
         return (
           <article key={item.asset_id} className="core-qty-card">
             {/* Header: Name, Ticker, Group Badge */}
@@ -75,14 +57,18 @@ export default function CoreAccumulationCards({
                 <div className="core-qty-asset-meta">
                   {item.ticker ? `${item.ticker} · ` : ''}
                   {isUs ? '미국 상장(US)' : '국내(KR)'}
-                  {item.weight_pct != null ? ` · 비중 ${Number(item.weight_pct).toFixed(1)}%` : ''}
+                  {item.weight_pct != null ? ` · 종목 비중 ${Number(item.weight_pct).toFixed(1)}%` : ''}
                 </div>
               </div>
               <span
                 className="badge"
                 style={{
-                  background: 'var(--drift-under-bg)',
-                  color: 'var(--drift-under)',
+                  background: eqStatus === 'balanced'
+                    ? 'var(--drift-balanced-bg)'
+                    : eqStatus === 'over'
+                      ? 'var(--drift-over-bg)'
+                      : 'var(--drift-under-bg)',
+                  color: barColor,
                   flexShrink: 0,
                 }}
               >
@@ -98,71 +84,81 @@ export default function CoreAccumulationCards({
               <span className="core-qty-hero-caption">보유 수량</span>
             </div>
 
-            {/* [P1-5] Quantity Milestone Progress Bar */}
-            <div className="core-milestone-box">
-              <div className="core-milestone-head">
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  <Target size={13} />
-                  <span>
-                    다음 목표:{' '}
-                    <strong>
-                      {formatQuantity(milestone.current, unit)} / {formatQuantity(milestone.target, unit)}
-                    </strong>
-                    {' '}({milestone.pct.toFixed(1)}%)
+            {/* Target-Weight Equilibrium Quantity Guide (방안 B) */}
+            {equilibrium && (
+              <div className="core-milestone-box">
+                <div className="core-milestone-head">
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                    <Scale size={13} />
+                    {eqStatus === 'over' ? (
+                      <span>
+                        목표 비중({equilibrium.targetWeightPct.toFixed(1)}%) 충족 · 균형 기준{' '}
+                        <strong>약 {formatQuantity(equilibrium.equilibriumQty, unit)}</strong>
+                      </span>
+                    ) : (
+                      <span>
+                        목표 비중({equilibrium.targetWeightPct.toFixed(1)}%) 균형:{' '}
+                        <strong>
+                          {formatQuantity(equilibrium.currentQty, unit)} / 약 {formatQuantity(equilibrium.equilibriumQty, unit)}
+                        </strong>
+                      </span>
+                    )}
                   </span>
-                </span>
-                <button
-                  type="button"
-                  className="core-milestone-edit-btn"
-                  onClick={() => (editingKey === assetKey ? setEditingKey(null) : openMilestoneEditor(assetKey, milestone.target))}
-                >
-                  {milestone.isCustom ? '목표 수정' : '목표 설정'}
-                </button>
-              </div>
-              <div
-                className="core-milestone-track"
-                role="progressbar"
-                aria-label={`${item.name} 목표 수량 달성률`}
-                aria-valuenow={Math.round(milestone.pct)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <div
-                  className={`core-milestone-fill ${milestone.reached ? 'is-reached' : ''}`}
-                  style={{ width: `${milestone.pct}%` }}
-                />
-              </div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between' }}>
-                <span>
-                  {milestone.reached
-                    ? '목표 수량 달성 완료'
-                    : `목표까지 ${formatQuantity(milestone.remaining, unit)} 남음`}
-                </span>
-                <span>{milestone.isCustom ? '사용자 지정 목표' : '자동 라운드 목표'}</span>
-              </div>
+                  <span className={`calm-drift-pill is-${eqStatus === 'unknown' ? 'over' : eqStatus}`}>
+                    {eqStatus === 'under'
+                      ? `${equilibrium.progressPct.toFixed(0)}% · 매수 우선`
+                      : eqStatus === 'balanced'
+                        ? '정상 범위'
+                        : '매수 보류'}
+                  </span>
+                </div>
 
-              {editingKey === assetKey && (
-                <div className="core-milestone-editor">
-                  <input
-                    type="number"
-                    min="1"
-                    step="any"
-                    className="input-number"
-                    aria-label={`${item.name} 목표 수량 입력`}
-                    value={draftTarget}
-                    onChange={(e) => setDraftTarget(e.target.value)}
+                <div
+                  className="core-milestone-track"
+                  role="progressbar"
+                  aria-label={`${item.name} 목표 비중 균형 수량 달성률`}
+                  aria-valuenow={Math.round(equilibrium.progressPct)}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div
+                    className="core-milestone-fill"
+                    style={{
+                      width: `${equilibrium.progressPct}%`,
+                      background: barColor,
+                    }}
                   />
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => handleSaveMilestone(assetKey)}>
-                    저장
-                  </button>
-                  {milestone.isCustom && (
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleResetMilestone(assetKey)}>
-                      자동 복원
-                    </button>
+                </div>
+
+                <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                  {eqStatus === 'under' ? (
+                    <span>
+                      현재 {equilibrium.currentWeightPct.toFixed(1)}% · 균형까지{' '}
+                      <strong style={{ color: 'var(--drift-under)' }}>
+                        약 +{formatQuantity(Math.max(0, equilibrium.deltaQty), unit)}
+                      </strong>{' '}
+                      추가 적립 여력 ({formatKRW(Math.max(0, equilibrium.gapKrw))})
+                    </span>
+                  ) : eqStatus === 'over' ? (
+                    <span>
+                      현재 {equilibrium.currentWeightPct.toFixed(1)}% (+{Math.abs(equilibrium.driftPct).toFixed(1)}%p 초과) · 매도 없이 타 자산 적립으로 자연 희석
+                    </span>
+                  ) : equilibrium.deltaQty > 0 ? (
+                    <span>
+                      현재 {equilibrium.currentWeightPct.toFixed(1)}% (±2%p 정상) · 균형까지 약 +{formatQuantity(equilibrium.deltaQty, unit)} ({formatKRW(Math.max(0, equilibrium.gapKrw))})
+                    </span>
+                  ) : equilibrium.deltaQty < 0 ? (
+                    <span>
+                      현재 {equilibrium.currentWeightPct.toFixed(1)}% (±2%p 정상) · 균형 수량 충족 유지 중
+                    </span>
+                  ) : (
+                    <span>
+                      현재 {equilibrium.currentWeightPct.toFixed(1)}% · 목표 비중 균형 수량과 일치합니다
+                    </span>
                   )}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* Tier 2: Cumulative Principal & Current Valuation */}
             <div className="core-qty-tier2">

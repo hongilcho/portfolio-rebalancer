@@ -196,6 +196,9 @@ export default function DashboardTab({
   }
 
   const totalStockEval = Number(displayKpi?.total_stock_eval) || 0;
+  const rebalanceBaseKrw = (displayStockAssets || [])
+    .filter((item) => !item.is_deposit && item.include_in_rebalance !== false)
+    .reduce((sum, item) => sum + (Number(item.eval_amount) || 0), 0);
   const isCalm = viewMode === 'calm';
   const accountList = dashboardData.account_summaries || dashboardData.accounts || [];
   const calmTaxSummary = isCalm ? summarizeTaxAdvantagedLimits(accountList) : null;
@@ -333,7 +336,7 @@ export default function DashboardTab({
           onActionPriority={onOpenRebalance}
         />
 
-        {/* 3. [P0-3 & P1-5] Core Quantity Cards + Legacy Accordion */}
+        {/* 3. [P0-3 & 방안 B] Core Quantity Cards (with Target-Weight Equilibrium Quantity) + Legacy Accordion */}
         <InvestmentAssetsSection
           includeDeposits={includeDeposits}
           currencyMode={currencyMode}
@@ -345,6 +348,8 @@ export default function DashboardTab({
           drift_scale_max={drift_scale_max}
           viewMode="calm"
           hasGroupAllocation={Boolean(displayAllocation)}
+          allocation={displayAllocation}
+          rebalanceBaseKrw={rebalanceBaseKrw}
         />
 
         {/* 4. Allocation Donut Charts & Cash Reserves */}

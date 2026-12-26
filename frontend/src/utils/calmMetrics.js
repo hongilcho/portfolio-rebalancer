@@ -318,3 +318,103 @@ export function partitionHoldingsForCalmView(items = [], hasGroupAllocation = fa
 
   return { coreAssets, legacyAssets, depositAssets };
 }
+
+function roundEquilibriumQuantity(value, referenceQty = 0) {
+  const safe = Math.max(0, Number(value) || 0);
+  if (safe > 0 && safe < 10 && (!Number.isInteger(Number(referenceQty)) || safe < 1)) {
+    return Number(safe.toFixed(1));
+  }
+  return Math.round(safe);
+}
+
+/**
+ * 핵심 적립 자산의 '목표 비중 달성 기준 균형 수량'을 계산합니다 (방안 B).
+ * 임의의 50/100 라운드 넘버가 아니라 포트폴리오 배분 총자산과 목표 비중(그룹 또는 종목)으로부터
+ * 현재가 기준 적정 균형 수량과 추가 적립 여력(+N주) 또는 매수 보류 상태를 도출합니다.
+ */
+export function computeTargetEquilibriumQuantity(item, { allocation = null, totalBaseKrw = 0 } = {}) {
+  if (!item || item.is_deposit) return null;
+  const currentQty = Math.max(0, Number(item.quantity) || 0);
+  const evalKrw = Math.max(0, Number(item.eval_amount) || 0);
+  const rawPrice = Number(item.current_price) || 0;
+  const unitPriceKrw = rawPrice > 0 ? rawPrice : (currentQty > 0 ? evalKrw / currentQty : 0);
+  if (unitPriceKrw <= 0) return null;
+
+  if (allocation && Array.isArray(allocation.groups) && item.allocation_group_id) {
+    const group = allocation.groups.find((g) => g && g.group_id === item.allocation_group_id);
+    const totalVal = Math.max(0, Number(allocation.total_value) || 0);
+    const targetWeightPct = Number(group?.target_weight_pct) || 0;
+    if (!group || totalVal <= 0 || targetWeightPct <= 0) return null;
+
+    const currentWeightPct = Number(group.weight_pct) || 0;
+    const driftPct = group.drift_pct != null && Number.isFinite(Number(group.drift_pct))
+      ? Number(group.drift_pct)
+      : currentWeightPct - targetWeightPct;
+    const groupTargetKrw = totalVal * (targetWeightPct / 100);
+    const groupEvalKrw = Number(group.eval_amount) || 0;
+    const groupGapKrw = groupTargetKrw - groupEvalKrw; // > 0: 부족(매수 필요), < 0: 초과
+
+    const buyableMembers = (group.members || []).filter((m) => m && m.allow_buy !== false);
+    let shareRatio = 1;
+    if (buyableMembers.length > 1) {
+      const totalBuyableEval = buyableMembers.reduce((sum, m) => sum + (Number(m.eval_amount) || 0), 0);
+      shareRatio = totalBuyableEval > 0 ? evalKrw / totalBuyableEval : 1 / buyableMembers.length;
+    }
+
+    const assetGapKrw = Math.round(groupGapKrw * shareRatio);
+    const rawEquilibriumQty = Math.max(0, currentQty + assetGapKrw / unitPriceKrw);
+    const equilibriumQty = roundEquilibriumQuantity(rawEquilibriumQty, currentQty);
+    const deltaQty = Number((equilibriumQty - currentQty).toFixed(4));
+    const action = classifyDriftAction(driftPct);
+    const progressPct = equilibriumQty > 0
+      ? Math.min(100, Math.max(0, (currentQty / equilibriumQty) * 100))
+      : 100;
+
+    return {
+      mode: 'GROUPS',
+      scopeName: group.name,
+      targetWeightPct,
+      currentWeightPct,
+      driftPct,
+      gapKrw: assetGapKrw,
+      currentQty,
+      equilibriumQty,
+      deltaQty,
+      progressPct,
+      action,
+    };
+  }
+
+  const targetWeightPct = Number(item.target_weight_pct) || 0;
+  if (item.include_in_rebalance === false || targetWeightPct <= 0 || Number(totalBaseKrw) <= 0) {
+    return null;
+  }
+
+  const currentWeightPct = Number(item.weight_pct) || 0;
+  const driftPct = item.drift_pct != null && Number.isFinite(Number(item.drift_pct))
+    ? Number(item.drift_pct)
+    : currentWeightPct - targetWeightPct;
+  const targetKrw = Number(totalBaseKrw) * (targetWeightPct / 100);
+  const assetGapKrw = Math.round(targetKrw - evalKrw);
+  const rawEquilibriumQty = Math.max(0, currentQty + assetGapKrw / unitPriceKrw);
+  const equilibriumQty = roundEquilibriumQuantity(rawEquilibriumQty, currentQty);
+  const deltaQty = Number((equilibriumQty - currentQty).toFixed(4));
+  const action = classifyDriftAction(driftPct);
+  const progressPct = equilibriumQty > 0
+    ? Math.min(100, Math.max(0, (currentQty / equilibriumQty) * 100))
+    : 100;
+
+  return {
+    mode: 'ASSETS',
+    scopeName: item.name,
+    targetWeightPct,
+    currentWeightPct,
+    driftPct,
+    gapKrw: assetGapKrw,
+    currentQty,
+    equilibriumQty,
+    deltaQty,
+    progressPct,
+    action,
+  };
+}

@@ -79,7 +79,6 @@ export default function WeightDriftOverview({
             const action = classifyDriftAction(known ? drift : null);
             const evalAmt = Number(item.eval_amount) || 0;
             const targetPct = Number(item.target_weight_pct) || 0;
-            const currentPct = Number(item.weight_pct) || 0;
             const diffKrw = totalBaseKrw > 0 && targetPct > 0
               ? Math.round(evalAmt - (totalBaseKrw * targetPct / 100))
               : null;
@@ -106,21 +105,6 @@ export default function WeightDriftOverview({
                   <strong className="weight-drift-difference">
                     {signedDrift}{amountGuide}
                   </strong>
-                </div>
-
-                {/* Target vs Current Weight Comparison Bar (0~100% scale) */}
-                <div className="calm-target-compare-track" aria-hidden="true">
-                  <div
-                    className={`calm-target-compare-fill is-${action.status === 'unknown' ? 'over' : action.status}`}
-                    style={{ width: `${Math.min(100, Math.max(0, currentPct))}%` }}
-                  />
-                  {targetPct > 0 && (
-                    <span
-                      className="calm-target-marker"
-                      style={{ left: `${Math.min(100, Math.max(0, targetPct))}%` }}
-                      title={`목표 비중 ${targetPct.toFixed(1)}%`}
-                    />
-                  )}
                 </div>
 
                 <div className="weight-drift-row-chart">

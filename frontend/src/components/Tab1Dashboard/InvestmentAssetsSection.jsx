@@ -122,6 +122,8 @@ export default function InvestmentAssetsSection({
   drift_scale_max,
   viewMode = 'detailed',
   hasGroupAllocation = false,
+  allocation = null,
+  rebalanceBaseKrw = 0,
 }) {
   const [showFullTableInCalm, setShowFullTableInCalm] = useState(false);
 
@@ -155,7 +157,12 @@ export default function InvestmentAssetsSection({
           </div>
         ) : (
           <>
-            <CoreAccumulationCards items={coreAssets} currencyMode={currencyMode} />
+            <CoreAccumulationCards
+              items={coreAssets}
+              currencyMode={currencyMode}
+              allocation={allocation}
+              totalBaseKrw={rebalanceBaseKrw}
+            />
 
             {legacyAssets.length > 0 && (
               <details className="legacy-holdings-accordion">
