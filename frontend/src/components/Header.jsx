@@ -89,8 +89,8 @@ export default function Header({
         <div className="header-brand-row">
           <div className="header-title-group">
             <h1>
-              <TrendingUp size={24} color="var(--accent-primary)" className="header-title-icon" />
-              <span>자산 배분 포트폴리오 매니저</span>
+              <TrendingUp size={22} color="var(--accent-primary)" className="header-title-icon" />
+              <span>포트폴리오 관리자</span>
             </h1>
             <p className="header-subtitle">
               계좌별 예수금, 보유 수량/평단가 관리 & IRP 위험자산 70% 제약 및 납입/세액공제 한도 모니터링
@@ -125,39 +125,56 @@ export default function Header({
 
         {/* Core Controls Row (Always visible on both Mobile & Desktop) */}
         <div className="header-primary-row">
-          <div
-            className="header-portfolio-select-wrap"
-            style={{
-              border: `1px solid ${currentPortfolioId === 'crypto' ? '#F59E0B' : 'var(--accent-primary)'}`,
-            }}
-          >
-            {currentPortfolioId === 'crypto' ? (
-              <Coins size={16} color="#F59E0B" />
-            ) : (
-              <Briefcase size={16} color="var(--accent-primary)" />
-            )}
-            <select
-              value={currentPortfolioId}
-              onChange={(e) => onSelectPortfolio(e.target.value)}
-              className="header-portfolio-select"
-              aria-label="포트폴리오 선택"
+          <div className="header-portfolio-fx-line">
+            <div
+              className="header-portfolio-select-wrap"
+              style={{
+                border: `1px solid ${currentPortfolioId === 'crypto' ? '#F59E0B' : 'var(--accent-primary)'}`,
+              }}
             >
-              <option value="all" style={{ background: 'var(--bg-card)', color: 'var(--text-primary)', fontWeight: 700 }}>
-                🌐 [전체 자산 종합 요약]
-              </option>
-              <optgroup label="💼 금융 포트폴리오" style={{ background: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
-                {portfolios.map(p => (
-                  <option key={p.id} value={p.id} style={{ background: 'var(--bg-card)', color: 'var(--text-primary)' }}>
-                    💼 {p.name} {p.is_default ? '(기본)' : ''}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="🪙 가상화폐" style={{ background: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
-                <option value="crypto" style={{ background: 'var(--bg-card)', color: '#F59E0B', fontWeight: 700 }}>
-                  🪙 가상화폐 포트폴리오 (업비트)
+              {currentPortfolioId === 'crypto' ? (
+                <Coins size={16} color="#F59E0B" />
+              ) : (
+                <Briefcase size={16} color="var(--accent-primary)" />
+              )}
+              <select
+                value={currentPortfolioId}
+                onChange={(e) => onSelectPortfolio(e.target.value)}
+                className="header-portfolio-select"
+                aria-label="포트폴리오 선택"
+              >
+                <option value="all" style={{ background: 'var(--bg-card)', color: 'var(--text-primary)', fontWeight: 700 }}>
+                  🌐 [전체 자산 종합 요약]
                 </option>
-              </optgroup>
-            </select>
+                <optgroup label="💼 금융 포트폴리오" style={{ background: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+                  {portfolios.map(p => (
+                    <option key={p.id} value={p.id} style={{ background: 'var(--bg-card)', color: 'var(--text-primary)' }}>
+                      💼 {p.name} {p.is_default ? '(기본)' : ''}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="🪙 가상화폐" style={{ background: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+                  <option value="crypto" style={{ background: 'var(--bg-card)', color: '#F59E0B', fontWeight: 700 }}>
+                    🪙 가상화폐 포트폴리오 (업비트)
+                  </option>
+                </optgroup>
+              </select>
+            </div>
+
+            {/* Mobile-only always-visible compact FX rate badge */}
+            <button
+              type="button"
+              className="mobile-inline-rate-btn"
+              onClick={() => {
+                setCustomRate(usdKrw);
+                setIsEditRateOpen(true);
+              }}
+              title={`USD/KRW 환율${rateSource ? ` (${rateSource})` : ''} · 터치하여 수동 수정`}
+              aria-label={`USD/KRW 환율 ${formatKRW(usdKrw)}`}
+            >
+              <DollarSign size={14} color="var(--color-safe)" />
+              <span>{formatKRW(usdKrw)}</span>
+            </button>
           </div>
 
           {/* Global View Mode Toggle: Calm Accumulation (적립식 모드) vs Detailed P&L (상세 손익 모드) */}
