@@ -167,9 +167,14 @@ export default function InvestmentAssetsSection({
             {legacyAssets.length > 0 && (
               <details className="legacy-holdings-accordion">
                 <summary>
-                  <span className="legacy-summary-label">
-                    <span className="legacy-summary-chevron" aria-hidden="true">▸</span>
-                    기존 보유 종목 ({legacyAssets.length}개 · 합계 {formatKRW(legacyEvalSum)} · 원금 {formatKRW(legacyBuySum)} · 자연 희석 중)
+                  <span className="legacy-summary-content">
+                    <span className="legacy-summary-label">
+                      <span className="legacy-summary-chevron" aria-hidden="true">▸</span>
+                      기존 보유 종목 ({legacyAssets.length}개 · 자연 희석 중)
+                    </span>
+                    <span className="legacy-summary-sub">
+                      합계 {formatKRW(legacyEvalSum)} · 원금 {formatKRW(legacyBuySum)}
+                    </span>
                   </span>
                   <span className="legacy-summary-action">펼치기</span>
                 </summary>
@@ -185,9 +190,14 @@ export default function InvestmentAssetsSection({
             {includeDeposits && depositAssets.length > 0 && (
               <details className="legacy-holdings-accordion">
                 <summary>
-                  <span className="legacy-summary-label">
-                    <span className="legacy-summary-chevron" aria-hidden="true">▸</span>
-                    🏦 보유 정기예금 ({depositAssets.length}건 · 합계 {formatKRW(depositEvalSum)})
+                  <span className="legacy-summary-content">
+                    <span className="legacy-summary-label">
+                      <span className="legacy-summary-chevron" aria-hidden="true">▸</span>
+                      🏦 보유 정기예금 ({depositAssets.length}건)
+                    </span>
+                    <span className="legacy-summary-sub">
+                      합계 {formatKRW(depositEvalSum)}
+                    </span>
                   </span>
                   <span className="legacy-summary-action">펼치기</span>
                 </summary>

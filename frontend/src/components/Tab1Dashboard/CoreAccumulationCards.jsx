@@ -1,15 +1,14 @@
 /**
  * 핵심 적립 자산 수량 중심 카드 그리드 (CoreAccumulationCards.jsx)
  * ================================================================
- * '매수 가능' 핵심 적립 종목(예: VT, ACE 미국10년국채액티브, KRX 금현물)을
- * 1순위: 보유 수량 (가장 큰 타이포그래피) + 목표 비중 달성 기준 균형 수량 가이드
- * 2순위: 누적 매수원금 & 현재 평가금액
- * 3순위: 무채색 접힘 보조 정보(평가손익 / 배당금 / 총수익률 / 환차 분해)
- * 위계로 렌더링합니다.
+ * 스마트폰 환경에서도 한눈에 읽히도록 정보 밀도를 정돈한 수량 중심 카드입니다.
+ * 1순위: 보유 수량 (큰 숫자) + 단일 행 상태 배지 (매수 우선 / 정상 범위 / 매수 보류)
+ * 2순위: 목표 비중 기준 균형 수량 요약 (짧은 핵심 문구 1줄 + 프로그레스 바 + 보조 1줄)
+ * 3순위: 누적 매수원금 & 현재 평가금액
+ * 4순위: 무채색 접힘 보조 정보 (평가손익 / 배당금 / 총수익률 / 환차 분해)
  */
 
 import React from 'react';
-import { Scale } from 'lucide-react';
 import { formatKRW, formatUSD, formatQuantity, formatPercent } from '../../utils/formatters';
 import { computeTargetEquilibriumQuantity } from '../../utils/calmMetrics';
 
@@ -47,28 +46,31 @@ export default function CoreAccumulationCards({
           : eqStatus === 'balanced'
             ? 'var(--drift-balanced)'
             : 'var(--drift-over)';
+        const statusPillText = eqStatus === 'under'
+          ? '매수 우선'
+          : eqStatus === 'balanced'
+            ? '정상 범위'
+            : '매수 보류';
 
         return (
           <article key={item.asset_id} className="core-qty-card">
-            {/* Header: Name, Ticker, Group Badge */}
+            {/* Header: Name, Ticker, Group Tag */}
             <div className="core-qty-card-head">
               <div>
                 <div className="core-qty-asset-name">{item.name}</div>
                 <div className="core-qty-asset-meta">
                   {item.ticker ? `${item.ticker} · ` : ''}
-                  {isUs ? '미국 상장(US)' : '국내(KR)'}
-                  {item.weight_pct != null ? ` · 종목 비중 ${Number(item.weight_pct).toFixed(1)}%` : ''}
+                  {isUs ? 'US' : 'KR'}
+                  {item.weight_pct != null ? ` · 비중 ${Number(item.weight_pct).toFixed(1)}%` : ''}
                 </div>
               </div>
               <span
                 className="badge"
                 style={{
-                  background: eqStatus === 'balanced'
-                    ? 'var(--drift-balanced-bg)'
-                    : eqStatus === 'over'
-                      ? 'var(--drift-over-bg)'
-                      : 'var(--drift-under-bg)',
-                  color: barColor,
+                  background: 'var(--bg-card-subtle)',
+                  color: 'var(--text-secondary)',
+                  border: '1px solid var(--border-color)',
+                  whiteSpace: 'nowrap',
                   flexShrink: 0,
                 }}
               >
@@ -76,40 +78,41 @@ export default function CoreAccumulationCards({
               </span>
             </div>
 
-            {/* Tier 1: Hero Holding Quantity */}
+            {/* Tier 1: Hero Holding Quantity + Single-Line Status Pill */}
             <div className="core-qty-hero-row">
-              <div className="core-qty-hero" aria-label={`${item.name} 보유 수량`}>
-                {formatQuantity(item.quantity, unit)}
+              <div className="core-qty-hero-group">
+                <div className="core-qty-hero" aria-label={`${item.name} 보유 수량`}>
+                  {formatQuantity(item.quantity, unit)}
+                </div>
+                <span className="core-qty-hero-caption">보유</span>
               </div>
-              <span className="core-qty-hero-caption">보유 수량</span>
+              {equilibrium && (
+                <span className={`calm-drift-pill is-${eqStatus === 'unknown' ? 'over' : eqStatus}`}>
+                  {statusPillText}
+                </span>
+              )}
             </div>
 
-            {/* Target-Weight Equilibrium Quantity Guide (방안 B) */}
+            {/* Target-Weight Equilibrium Guide (Mobile-First Clean 2-Line Layout) */}
             {equilibrium && (
-              <div className="core-milestone-box">
-                <div className="core-milestone-head">
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
-                    <Scale size={13} />
-                    {eqStatus === 'over' ? (
-                      <span>
-                        목표 비중({equilibrium.targetWeightPct.toFixed(1)}%) 충족 · 균형 기준{' '}
-                        <strong>약 {formatQuantity(equilibrium.equilibriumQty, unit)}</strong>
-                      </span>
-                    ) : (
-                      <span>
-                        목표 비중({equilibrium.targetWeightPct.toFixed(1)}%) 균형:{' '}
-                        <strong>
-                          {formatQuantity(equilibrium.currentQty, unit)} / 약 {formatQuantity(equilibrium.equilibriumQty, unit)}
+              <div className="core-eq-box">
+                <div className="core-eq-top">
+                  <span className="core-eq-primary">
+                    {eqStatus === 'under' ? (
+                      <>
+                        목표 {equilibrium.targetWeightPct.toFixed(0)}%까지{' '}
+                        <strong style={{ color: 'var(--drift-under)' }}>
+                          약 +{formatQuantity(Math.max(0, equilibrium.deltaQty), unit)}
                         </strong>
-                      </span>
+                      </>
+                    ) : eqStatus === 'over' ? (
+                      <>목표 {equilibrium.targetWeightPct.toFixed(0)}% 충족</>
+                    ) : (
+                      <>목표 {equilibrium.targetWeightPct.toFixed(0)}% 균형 유지</>
                     )}
                   </span>
-                  <span className={`calm-drift-pill is-${eqStatus === 'unknown' ? 'over' : eqStatus}`}>
-                    {eqStatus === 'under'
-                      ? `${equilibrium.progressPct.toFixed(0)}% · 매수 우선`
-                      : eqStatus === 'balanced'
-                        ? '정상 범위'
-                        : '매수 보류'}
+                  <span className="core-eq-ratio">
+                    균형 약 {formatQuantity(equilibrium.equilibriumQty, unit)}
                   </span>
                 </div>
 
@@ -130,31 +133,15 @@ export default function CoreAccumulationCards({
                   />
                 </div>
 
-                <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                <div className="core-eq-note">
                   {eqStatus === 'under' ? (
-                    <span>
-                      현재 {equilibrium.currentWeightPct.toFixed(1)}% · 균형까지{' '}
-                      <strong style={{ color: 'var(--drift-under)' }}>
-                        약 +{formatQuantity(Math.max(0, equilibrium.deltaQty), unit)}
-                      </strong>{' '}
-                      추가 적립 여력 ({formatKRW(Math.max(0, equilibrium.gapKrw))})
-                    </span>
+                    <>현재 {equilibrium.currentWeightPct.toFixed(1)}% · 부족 {formatKRW(Math.max(0, equilibrium.gapKrw))}</>
                   ) : eqStatus === 'over' ? (
-                    <span>
-                      현재 {equilibrium.currentWeightPct.toFixed(1)}% (+{Math.abs(equilibrium.driftPct).toFixed(1)}%p 초과) · 매도 없이 타 자산 적립으로 자연 희석
-                    </span>
+                    <>현재 {equilibrium.currentWeightPct.toFixed(1)}% (+{Math.abs(equilibrium.driftPct).toFixed(1)}%p) · 신규 적립으로 자연 희석</>
                   ) : equilibrium.deltaQty > 0 ? (
-                    <span>
-                      현재 {equilibrium.currentWeightPct.toFixed(1)}% (±2%p 정상) · 균형까지 약 +{formatQuantity(equilibrium.deltaQty, unit)} ({formatKRW(Math.max(0, equilibrium.gapKrw))})
-                    </span>
-                  ) : equilibrium.deltaQty < 0 ? (
-                    <span>
-                      현재 {equilibrium.currentWeightPct.toFixed(1)}% (±2%p 정상) · 균형 수량 충족 유지 중
-                    </span>
+                    <>현재 {equilibrium.currentWeightPct.toFixed(1)}% (±2%p 이내) · 균형까지 약 +{formatQuantity(equilibrium.deltaQty, unit)}</>
                   ) : (
-                    <span>
-                      현재 {equilibrium.currentWeightPct.toFixed(1)}% · 목표 비중 균형 수량과 일치합니다
-                    </span>
+                    <>현재 {equilibrium.currentWeightPct.toFixed(1)}% (±2%p 이내) · 정기 적립 유지</>
                   )}
                 </div>
               </div>
@@ -178,7 +165,7 @@ export default function CoreAccumulationCards({
             <details className="core-qty-tier3">
               <summary>
                 <span>손익 · 배당 보조 정보</span>
-                <span>
+                <span style={{ whiteSpace: 'nowrap' }}>
                   {profitDisplay} ({formatPercent(returnVal)}) ▾
                 </span>
               </summary>

@@ -66,9 +66,9 @@ export default function WeightDriftOverview({
         <span className="weight-drift-unit">허용 오차 ±2.0%p</span>
       </div>
       <div className="calm-drift-legend" aria-label="괴리도 행동 색상 안내">
-        <span className="calm-drift-pill is-under">● 부족 (&lt; −2%p · 매수 우선)</span>
-        <span className="calm-drift-pill is-balanced">● 정상 (±2%p 이내 · 균형)</span>
-        <span className="calm-drift-pill is-over">● 초과 (&gt; +2%p · 매수 보류)</span>
+        <span className="calm-drift-pill is-under">● 부족 · 매수 우선</span>
+        <span className="calm-drift-pill is-balanced">● 정상 (±2%p)</span>
+        <span className="calm-drift-pill is-over">● 초과 · 매수 보류</span>
       </div>
       {rows.length === 0 ? <p className="weight-drift-empty">비중 비교 대상 자산이 없습니다.</p> : (
         <ul className="weight-drift-list">
@@ -93,13 +93,21 @@ export default function WeightDriftOverview({
                   ? ` · 초과 ${formatKRW(diffKrw)}`
                   : '';
 
+            const shortPillLabel = action.status === 'under'
+              ? '매수 우선'
+              : action.status === 'balanced'
+                ? '정상 범위'
+                : action.status === 'over'
+                  ? '매수 보류'
+                  : '확인 필요';
+
             return (
               <li key={item.asset_id || item.group_id} className={`weight-drift-row ${action.actionClass}`}>
                 <div className="weight-drift-row-heading">
                   <span className="weight-drift-name">
-                    {item.name}
-                    <span className={`calm-drift-pill is-${action.status === 'unknown' ? 'over' : action.status}`} style={{ marginLeft: '8px' }}>
-                      {action.badge}
+                    <span>{item.name}</span>
+                    <span className={`calm-drift-pill is-${action.status === 'unknown' ? 'over' : action.status}`}>
+                      {shortPillLabel}
                     </span>
                   </span>
                   <strong className="weight-drift-difference">

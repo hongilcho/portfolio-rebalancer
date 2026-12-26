@@ -394,14 +394,18 @@ try {
     assert.ok(idxKpi4 < idxCoreCards, 'Core quantity cards must appear after KPI cards');
     assert.ok(idxCoreCards < idxLegacyAccordion, 'Legacy accordion must sit below core quantity cards');
 
-    // Verify single drift bar (정리안 1) and target-weight equilibrium quantities (방안 B)
+    // Verify single drift bar (정리안 1) and mobile-readable target-weight equilibrium cards (방안 B)
     assert.doesNotMatch(calmHtml, /calm-target-compare-track/);
     assert.equal((calmHtml.match(/class="weight-drift-track"/g) || []).length, 3);
-    assert.match(calmHtml, /목표 비중\(60\.0%\) 충족 · 균형 기준\s*<strong>약 81 주<\/strong>/);
-    assert.match(calmHtml, /목표 비중\(30\.0%\) 균형:\s*<strong>1,156 주 \/ 약 1,528 주<\/strong>/);
-    assert.match(calmHtml, /약 \+372 주<\/strong>\s*추가 적립 여력 \(4,500,000 원\)/);
-    assert.match(calmHtml, /목표 비중\(10\.0%\) 균형:\s*<strong>25 g \/ 약 26 g<\/strong>/);
-    assert.match(calmHtml, /기존 보유 종목 \(1개 · 합계 10,000,000 원 · 원금 9,000,000 원 · 자연 희석 중\)/);
+    assert.match(calmHtml, /목표 60% 충족/);
+    assert.match(calmHtml, /균형 약 81 주/);
+    assert.match(calmHtml, /목표 30%까지\s*<strong[^>]*>약 \+372 주<\/strong>/);
+    assert.match(calmHtml, /균형 약 1,528 주/);
+    assert.match(calmHtml, /부족 4,500,000 원/);
+    assert.match(calmHtml, /목표 10% 균형 유지/);
+    assert.match(calmHtml, /균형 약 26 g/);
+    assert.match(calmHtml, /기존 보유 종목 \(1개 · 자연 희석 중\)/);
+    assert.match(calmHtml, /합계 10,000,000 원 · 원금 9,000,000 원/);
     assert.doesNotMatch(calmHtml, /<details class="legacy-holdings-accordion" open/);
 
     // Verify switching back to detailed mode restores legacy KPI titles immediately
