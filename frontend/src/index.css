@@ -1856,3 +1856,136 @@ body {
   padding: 14px 16px 16px;
   border-top: 1px solid var(--border-color);
 }
+
+/* Compact Mobile Header Layout (Keeps Core Actions Upfront, Collapses Secondary Controls) */
+.header-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 1 1 auto;
+}
+.header-title-group h1 {
+  word-break: keep-all;
+}
+.header-title-icon {
+  flex-shrink: 0;
+}
+.mobile-header-quick-actions {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.header-primary-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.header-portfolio-select-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-surface);
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+.header-portfolio-select {
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+  outline: none;
+  min-width: 170px;
+  max-width: 100%;
+}
+
+@media (max-width: 768px) {
+  .app-header {
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    border-radius: var(--radius-md);
+  }
+  .header-top {
+    gap: 10px;
+    margin-bottom: 0;
+  }
+  .header-brand-row {
+    width: 100%;
+  }
+  .header-title-group h1 {
+    font-size: 1.06rem;
+    gap: 6px;
+    line-height: 1.25;
+  }
+  .header-title-icon {
+    width: 18px;
+    height: 18px;
+  }
+  .header-subtitle {
+    display: none;
+  }
+  .mobile-header-quick-actions {
+    display: flex;
+  }
+  .mobile-icon-btn {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 6px;
+  }
+  .mobile-menu-toggle {
+    min-height: 36px;
+    padding: 6px 10px;
+    white-space: nowrap;
+  }
+  .mobile-menu-toggle.is-open {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+  }
+  .header-primary-row {
+    width: 100%;
+    gap: 8px;
+  }
+  .header-portfolio-select-wrap {
+    flex: 1 1 180px;
+    min-height: 40px;
+    padding: 6px 10px;
+  }
+  .header-portfolio-select {
+    width: 100%;
+    min-width: 0;
+    font-size: 0.88rem;
+  }
+  .view-mode-selector {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .view-mode-selector .theme-btn {
+    justify-content: center;
+    min-height: 36px;
+    font-size: 0.82rem;
+  }
+  .header-secondary-controls {
+    display: none;
+    width: 100%;
+    padding-top: 10px;
+    margin-top: 2px;
+    border-top: 1px solid var(--border-color);
+    gap: 8px;
+  }
+  .header-secondary-controls.is-open {
+    display: flex;
+  }
+  .desktop-only-refresh {
+    display: none;
+  }
+  .header-secondary-controls .rate-badge-card {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

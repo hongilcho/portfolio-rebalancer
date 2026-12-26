@@ -17,7 +17,7 @@
  */
 
 import React, { useState } from 'react';
-import { RefreshCw, Download, Edit3, DollarSign, TrendingUp, Moon, Sun, Coffee, Briefcase, Settings, Coins, LogOut, Sprout, BarChart2 } from 'lucide-react';
+import { RefreshCw, Download, Edit3, DollarSign, TrendingUp, Moon, Sun, Coffee, Briefcase, Settings, Coins, LogOut, Sprout, BarChart2, SlidersHorizontal, ChevronDown, ChevronUp } from 'lucide-react';
 import { api } from '../utils/api';
 import { formatKRW } from '../utils/formatters';
 
@@ -41,6 +41,7 @@ export default function Header({
   const [isEditRateOpen, setIsEditRateOpen] = useState(false);
   const [customRate, setCustomRate] = useState(usdKrw || 1380);
   const [savingRate, setSavingRate] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleSaveRate = async () => {
     setSavingRate(true);
@@ -85,27 +86,51 @@ export default function Header({
   return (
     <header className="app-header">
       <div className="header-top">
-        <div className="header-title-group">
-          <h1>
-            <TrendingUp size={28} color="var(--accent-primary)" />
-            자산 배분 포트폴리오 매니저
-          </h1>
-          <p>
-            계좌별 예수금, 보유 수량/평단가 관리 & IRP 위험자산 70% 제약 및 납입/세액공제 한도 모니터링
-          </p>
+        <div className="header-brand-row">
+          <div className="header-title-group">
+            <h1>
+              <TrendingUp size={24} color="var(--accent-primary)" className="header-title-icon" />
+              <span>자산 배분 포트폴리오 매니저</span>
+            </h1>
+            <p className="header-subtitle">
+              계좌별 예수금, 보유 수량/평단가 관리 & IRP 위험자산 70% 제약 및 납입/세액공제 한도 모니터링
+            </p>
+          </div>
+
+          {/* Mobile-only compact quick actions: Refresh + Secondary Menu toggle */}
+          <div className="mobile-header-quick-actions">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm mobile-icon-btn"
+              onClick={onRefresh}
+              disabled={refreshing}
+              title="실시간 시세 및 환율 새로고침"
+              aria-label="시세 새로고침"
+            >
+              <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} />
+            </button>
+            <button
+              type="button"
+              className={`btn btn-secondary btn-sm mobile-menu-toggle ${mobileMenuOpen ? 'is-open' : ''}`}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="header-secondary-controls"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+            >
+              <SlidersHorizontal size={14} />
+              <span>설정</span>
+              {mobileMenuOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+          </div>
         </div>
 
-        {/* Portfolio Switcher & Manager */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <div style={{ 
-            display: 'flex', 
-            alignItems: 'center', 
-            gap: '6px', 
-            background: 'var(--bg-surface)', 
-            padding: '5px 10px', 
-            borderRadius: 'var(--radius-md)', 
-            border: `1px solid ${currentPortfolioId === 'crypto' ? '#F59E0B' : 'var(--accent-primary)'}` 
-          }}>
+        {/* Core Controls Row (Always visible on both Mobile & Desktop) */}
+        <div className="header-primary-row">
+          <div
+            className="header-portfolio-select-wrap"
+            style={{
+              border: `1px solid ${currentPortfolioId === 'crypto' ? '#F59E0B' : 'var(--accent-primary)'}`,
+            }}
+          >
             {currentPortfolioId === 'crypto' ? (
               <Coins size={16} color="#F59E0B" />
             ) : (
@@ -114,16 +139,8 @@ export default function Header({
             <select
               value={currentPortfolioId}
               onChange={(e) => onSelectPortfolio(e.target.value)}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--text-primary)',
-                fontWeight: 700,
-                fontSize: '0.92rem',
-                cursor: 'pointer',
-                outline: 'none',
-                minWidth: '170px'
-              }}
+              className="header-portfolio-select"
+              aria-label="포트폴리오 선택"
             >
               <option value="all" style={{ background: 'var(--bg-card)', color: 'var(--text-primary)', fontWeight: 700 }}>
                 🌐 [전체 자산 종합 요약]
@@ -143,18 +160,6 @@ export default function Header({
             </select>
           </div>
 
-          <button 
-            className="btn btn-secondary btn-sm"
-            onClick={onOpenManagePortfolios}
-            title="포트폴리오 관리 (이름/설명 수정 및 신규 추가)"
-            style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
-          >
-            <Settings size={13} />
-            <span>포트폴리오 관리</span>
-          </button>
-        </div>
-
-        <div className="header-controls">
           {/* Global View Mode Toggle: Calm Accumulation (적립식 모드) vs Detailed P&L (상세 손익 모드) */}
           {onViewModeChange && (
             <div className="theme-selector view-mode-selector" role="group" aria-label="화면 표시 모드 전환">
@@ -180,6 +185,23 @@ export default function Header({
               </button>
             </div>
           )}
+        </div>
+
+        {/* Secondary Controls (Inline on Desktop; Collapsed under '설정' drawer on Mobile) */}
+        <div
+          id="header-secondary-controls"
+          className={`header-controls header-secondary-controls ${mobileMenuOpen ? 'is-open' : ''}`}
+        >
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={onOpenManagePortfolios}
+            title="포트폴리오 관리 (이름/설명 수정 및 신규 추가)"
+            style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
+          >
+            <Settings size={13} />
+            <span>포트폴리오 관리</span>
+          </button>
 
           {/* Currency Display Mode Toggle (KRW / USD) - MTS Style */}
           <div className="theme-selector" title="통화 표시 단위 전환 (MTS 스타일)">
@@ -204,6 +226,7 @@ export default function Header({
           {/* Theme Selector */}
           <div className="theme-selector">
             <button
+              type="button"
               className={`theme-btn ${currentTheme === 'dark' ? 'active' : ''}`}
               onClick={() => onThemeChange('dark')}
               title="다크 모드 (Dark Slate)"
@@ -212,6 +235,7 @@ export default function Header({
               <span>다크</span>
             </button>
             <button
+              type="button"
               className={`theme-btn ${currentTheme === 'light' ? 'active' : ''}`}
               onClick={() => onThemeChange('light')}
               title="라이트 모드 (Pure White)"
@@ -220,6 +244,7 @@ export default function Header({
               <span>라이트</span>
             </button>
             <button
+              type="button"
               className={`theme-btn ${currentTheme === 'sepia' ? 'active' : ''}`}
               onClick={() => onThemeChange('sepia')}
               title="세피아 모드 (Warm Beige)"
@@ -231,12 +256,13 @@ export default function Header({
 
           {/* Exchange Rate Badge */}
           <div className="rate-badge-card">
-            <DollarSign size={20} color="var(--color-safe)" />
+            <DollarSign size={18} color="var(--color-safe)" />
             <div className="rate-info">
-              <span className="rate-label">USD/KRW 환율 ({rateSource})</span>
+              <span className="rate-label">USD/KRW 환율{rateSource ? ` (${rateSource})` : ''}</span>
               <span className="rate-value">{formatKRW(usdKrw)}</span>
             </div>
-            <button 
+            <button
+              type="button"
               className="btn btn-secondary btn-sm"
               onClick={() => {
                 setCustomRate(usdKrw);
@@ -248,10 +274,11 @@ export default function Header({
             </button>
           </div>
 
-          {/* Refresh Prices Button */}
-          <button 
-            className="btn btn-secondary" 
-            onClick={onRefresh} 
+          {/* Refresh Prices Button (Desktop) */}
+          <button
+            type="button"
+            className="btn btn-secondary desktop-only-refresh"
+            onClick={onRefresh}
             disabled={refreshing}
             title="실시간 시세 및 환율 새로고침"
           >
@@ -260,15 +287,20 @@ export default function Header({
           </button>
 
           {/* Export CSV Backup Button */}
-          <button 
-            className="btn btn-secondary" 
+          <button
+            type="button"
+            className="btn btn-secondary"
             onClick={handleDownloadBackup}
             title="계좌, 자산, 잔고, 매매기록 CSV 압축 다운로드"
           >
             <Download size={16} />
             CSV 백업
           </button>
-    {onLogout && <button type="button" className="btn btn-secondary" onClick={onLogout} title="로그아웃"><LogOut size={16} /> 로그아웃</button>}
+          {onLogout && (
+            <button type="button" className="btn btn-secondary" onClick={onLogout} title="로그아웃">
+              <LogOut size={16} /> 로그아웃
+            </button>
+          )}
         </div>
       </div>
 
