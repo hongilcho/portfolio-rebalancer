@@ -2,6 +2,7 @@
 import React from 'react';
 import { Layers } from 'lucide-react';
 import { formatKRW, formatUSD, formatPercent, getProfitColor } from '../../utils/formatters';
+import CalmKpiGrid from '../common/CalmKpiGrid';
 
 export default function OverviewSummaryCards({
   portfolios,
@@ -10,7 +11,87 @@ export default function OverviewSummaryCards({
   currencyMode,
   grand,
   portfolioColors,
+  viewMode = 'detailed',
+  taxSummary = null,
+  priorityBuy = null,
+  primaryPortfolioName = '',
+  onSelectPrimaryPortfolio = null,
 }) {
+  if (viewMode === 'calm') {
+    return (
+      <div className="section-card" style={{ border: '1px solid var(--border-color)' }}>
+        <div className="section-title" style={{ paddingBottom: '12px', marginBottom: '14px', borderBottom: '1px solid var(--border-color)' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--accent-primary)', fontWeight: 800 }}>
+            <Layers size={18} />
+            🌱 가문 장기 적립 통합 요약
+          </span>
+          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+            (금융 포트폴리오 {portfolios.length}개{includeCrypto && crypto ? ' + 가상화폐 포함' : ' · 가상화폐 변동성 분리됨'})
+          </span>
+        </div>
+
+        <CalmKpiGrid
+          currencyMode={currencyMode}
+          principalKrw={Number(grand?.total_buy) || 0}
+          evalKrw={Number(grand?.total_eval) || 0}
+          netAssetKrw={null}
+          cashKrw={Number(grand?.total_cash_krw) || 0}
+          profitKrw={Number(grand?.total_profit) || 0}
+          returnPct={Number(grand?.total_profit_pct) || 0}
+          dividendKrw={Number(grand?.dividend_profit) || 0}
+          dualSummary={
+            grand?.usd_summary && grand?.krw_summary
+              ? {
+                  usdBuy: Number(grand.usd_summary.stock_buy_usd) || 0,
+                  usdEval: Number(grand.usd_summary.total_eval_usd) || 0,
+                  krwBuy: Number(grand.krw_summary.stock_buy_krw) || 0,
+                  krwEval: Number(grand.krw_summary.total_eval_krw) || 0,
+                }
+              : null
+          }
+          taxSummary={taxSummary}
+          priorityBuy={priorityBuy}
+          onActionPriority={onSelectPrimaryPortfolio}
+          priorityActionLabel={primaryPortfolioName ? `${primaryPortfolioName} 이동` : '포트폴리오 이동'}
+        />
+
+        {/* Compact Portfolio Distribution Strip */}
+        <div style={{ background: 'var(--bg-surface)', padding: '12px 16px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>⚖️ 포트폴리오별 자산 배분 비중</span>
+            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>예수금 합계: {formatKRW(grand?.total_cash_krw)}</span>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '0.8rem', fontWeight: 700, marginBottom: '6px' }}>
+            {portfolios.map((p, idx) => (
+              <span key={p.id} style={{ color: portfolioColors[idx % portfolioColors.length] }}>
+                💼 {p.name} {p.weight_pct?.toFixed(1)}%
+              </span>
+            ))}
+            {includeCrypto && crypto && (
+              <span style={{ color: '#F59E0B' }}>
+                🪙 가상화폐 {crypto.weight_pct?.toFixed(1)}%
+              </span>
+            )}
+          </div>
+          <div style={{ height: '8px', background: 'rgba(148, 163, 184, 0.16)', borderRadius: '4px', overflow: 'hidden', display: 'flex' }}>
+            {portfolios.map((p, idx) => (
+              <div
+                key={p.id}
+                style={{ width: `${p.weight_pct || 0}%`, background: portfolioColors[idx % portfolioColors.length] }}
+                title={`${p.name}: ${p.weight_pct?.toFixed(1)}%`}
+              />
+            ))}
+            {includeCrypto && crypto && (
+              <div
+                style={{ width: `${crypto.weight_pct || 0}%`, background: '#F59E0B' }}
+                title={`가상화폐: ${crypto.weight_pct?.toFixed(1)}%`}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <>
       {/* 1. Grand Total KPI Grid */}

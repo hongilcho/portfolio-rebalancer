@@ -36,6 +36,12 @@ import DeferredDialog from './components/common/DeferredDialog';
 import { useMarketRevalidation } from './utils/useMarketRevalidation';
 import { usePortfolioPerformance } from './utils/usePortfolioPerformance';
 import {useInvestmentExecution} from './utils/useInvestmentExecution';
+import {
+  readInitialViewMode,
+  rememberViewMode,
+  readInitialOverviewCrypto,
+  rememberOverviewCrypto,
+} from './utils/calmMetrics';
 
 // Keep the initial dashboard eager; fetch other screens only when selected.
 const AccountsTab = lazy(() => import('./components/Tab2Accounts/AccountsTab'));
@@ -75,6 +81,14 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+
+  // Global View Mode State ('calm' default ON | 'detailed')
+  const [viewMode, setViewMode] = useState(() => readInitialViewMode());
+
+  const handleViewModeChange = (mode) => {
+    const next = rememberViewMode(mode);
+    setViewMode(next);
+  };
 
   // Currency Display Mode State ('KRW' | 'USD') - MTS Style
   const [currencyMode, setCurrencyMode] = useState(() => {
@@ -126,11 +140,15 @@ export default function App() {
     if (snapshot?.rate_source) setRateSource(snapshot.rate_source);
   }, []);
 
-  // Apply Theme to document root
+  // Apply Theme & View Mode to document root
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('portfolio_theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-view-mode', viewMode);
+  }, [viewMode]);
 
   const handleSelectPortfolio = (pid) => {
     if(writing){alert('저장 중인 요청이 끝난 뒤 포트폴리오를 변경해주세요.');return;}
@@ -328,6 +346,8 @@ export default function App() {
         onOpenManagePortfolios={() => setIsManagePortfoliosOpen(true)}
         currencyMode={currencyMode}
         onCurrencyModeChange={handleCurrencyModeChange}
+        viewMode={viewMode}
+        onViewModeChange={handleViewModeChange}
         onLogout={() => clearAuthSession()}
       />
 
@@ -347,6 +367,9 @@ export default function App() {
               onMarketUpdate={updateMarketHeader}
               forceRefreshOnMount={childRefreshKey > 0}
               currencyMode={currencyMode}
+              viewMode={viewMode}
+              defaultIncludeCrypto={readInitialOverviewCrypto()}
+              onIncludeCryptoChange={rememberOverviewCrypto}
               onSelectPortfolio={(id) => {
                 if (id === 'tab_crypto' || id === 'crypto') {
                   handleSelectPortfolio('crypto');
@@ -362,7 +385,7 @@ export default function App() {
         /* Content View: When 'crypto' is selected -> Independent Crypto Dashboard */
         <main>
           <Suspense fallback={<ViewLoading />}>
-            <CryptoTab key={childRefreshKey} forceRefreshOnMount={childRefreshKey > 0} currentPortfolioId={currentPortfolioId} />
+            <CryptoTab key={childRefreshKey} forceRefreshOnMount={childRefreshKey > 0} currentPortfolioId={currentPortfolioId} viewMode={viewMode} />
           </Suspense>
         </main>
       ) : (
@@ -417,12 +440,14 @@ export default function App() {
                     assets={assets}
                     accounts={accounts}
                     currencyMode={currencyMode}
+                    viewMode={viewMode}
                     onOpenRealized={openRealizedReport}
+                    onOpenRebalance={() => setActiveTab('tab3')}
                     onRefresh={() => loadAllData(true, currentPortfolioId)}
                   />
                 )}
 
-                {activeTab === 'accounts' && <AccountsTab key={currentPortfolioId} dashboardData={dashboardData} currencyMode={currencyMode}/>}
+                {activeTab === 'accounts' && <AccountsTab key={currentPortfolioId} dashboardData={dashboardData} currencyMode={currencyMode} viewMode={viewMode}/>}
 
                 {activeTab === 'tab2' && (
                   <WeightsTab
@@ -487,6 +512,7 @@ export default function App() {
                     dashboardData={dashboardData}
                     performance={performance}
                     focusRequest={analysisFocus}
+                    viewMode={viewMode}
                     onOpenHistory={() => setActiveTab('tab4')}
                   />
                 )}

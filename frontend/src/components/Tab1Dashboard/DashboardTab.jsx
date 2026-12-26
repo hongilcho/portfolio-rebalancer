@@ -29,16 +29,20 @@ import WeightDriftOverview from './WeightDriftOverview';
 import AllocationOverview from '../common/AllocationOverview';
 import {readIncludeDeposits,rememberIncludeDeposits,allocationView} from '../../utils/assetAllocation';
 import CashAssetsSection from './CashAssetsSection';
+import CalmKpiGrid from '../common/CalmKpiGrid';
 import {useCompactLayout} from '../../utils/useCompactLayout';
 import {accountIssues} from '../../utils/accountPresentation';
 import {formatKRW,formatPercent,getProfitColor} from '../../utils/formatters';
+import { summarizeTaxAdvantagedLimits, resolvePriorityBuyTarget } from '../../utils/calmMetrics';
 
 
 export default function DashboardTab({ 
   dashboardData, 
   assets, 
   currencyMode = 'KRW',
+  viewMode = 'detailed',
   onOpenRealized,
+  onOpenRebalance = null,
 }) {
   const compact=useCompactLayout();
   const [chartView, setChartView] = useState('both'); // 'both' | 'stocks' | 'accounts'
@@ -192,6 +196,188 @@ export default function DashboardTab({
   }
 
   const totalStockEval = Number(displayKpi?.total_stock_eval) || 0;
+  const isCalm = viewMode === 'calm';
+  const accountList = dashboardData.account_summaries || dashboardData.accounts || [];
+  const calmTaxSummary = isCalm ? summarizeTaxAdvantagedLimits(accountList) : null;
+  const calmPriorityBuy = isCalm
+    ? resolvePriorityBuyTarget({
+        allocation: displayAllocation,
+        weightDriftAssets,
+        totalBaseKrw: totalStockEval,
+      })
+    : null;
+
+  if (isCalm) {
+    return (
+      <div className="portfolio-dashboard">
+        <MarketStatus status={dashboardData?.market_status} />
+
+        {accountList.filter((a) => accountIssues(a).length).map((a) => (
+          <p role="alert" className="account-warning" key={a.id}>
+            {a.account_alias} · {accountIssues(a).join(' · ')} · 2번 계좌 현황에서 확인
+          </p>
+        ))}
+
+        {/* 0. Top Filter & View Toggle Bar (예금 포함/제외 토글) */}
+        <div style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '12px',
+          marginBottom: '18px',
+          padding: '12px 18px',
+          background: 'var(--bg-card)',
+          borderRadius: 'var(--radius-md)',
+          border: '1px solid var(--border-color)',
+          boxShadow: 'var(--shadow-sm)'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              {includeDeposits ? '🌱 장기 적립식 포트폴리오 현황' : '🎯 순수 투자자산 적립 현황'}
+            </span>
+            <span className="badge" style={{
+              fontSize: '0.75rem',
+              padding: '3px 8px',
+              background: includeDeposits ? 'rgba(16, 185, 129, 0.12)' : 'rgba(99, 102, 241, 0.15)',
+              color: includeDeposits ? '#10B981' : 'var(--accent-primary)',
+              border: `1px solid ${includeDeposits ? 'rgba(16, 185, 129, 0.25)' : 'rgba(99, 102, 241, 0.25)'}`
+            }}>
+              {includeDeposits ? '🏦 예금 합산 표시 중' : '📈 예금 제외 (주식·채권·금 적립 전용)'}
+            </span>
+          </div>
+
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => handleToggleIncludeDeposits(!includeDeposits)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleToggleIncludeDeposits(!includeDeposits);
+              }
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '10px',
+              cursor: 'pointer',
+              userSelect: 'none',
+              background: 'var(--bg-surface)',
+              padding: '6px 14px',
+              borderRadius: 'var(--radius-full)',
+              border: '1px solid var(--border-color)',
+            }}
+            title={includeDeposits ? '클릭하여 예금 제외 (주식/채권/대체투자만 보기)' : '클릭하여 예금 포함하여 보기'}
+          >
+            <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+              {includeDeposits ? '🏦 예금 포함' : '🚫 예금 제외'}
+            </span>
+            <div style={{
+              position: 'relative',
+              width: '42px',
+              height: '22px',
+              borderRadius: '11px',
+              background: includeDeposits ? 'var(--accent-primary)' : 'var(--text-muted)',
+              padding: '2px',
+              flexShrink: 0
+            }}>
+              <div style={{
+                width: '18px',
+                height: '18px',
+                borderRadius: '50%',
+                background: '#FFFFFF',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.35)',
+                transform: includeDeposits ? 'translateX(20px)' : 'translateX(0px)',
+                transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
+              }} />
+            </div>
+          </div>
+        </div>
+
+        {/* 1. [P0-4] Rebalance Target vs Current Weight Comparison AT VERY TOP */}
+        {displayAllocation ? (
+          <section className="section-card calm-rebalance-card">
+            <AllocationOverview data={displayAllocation} calmMode onOpenRebalance={onOpenRebalance} />
+          </section>
+        ) : (
+          weightDriftAssets && weightDriftAssets.length > 0 && (
+            <WeightDriftOverview
+              items={weightDriftAssets}
+              scaleMax={drift_scale_max}
+              calmMode
+              totalBaseKrw={totalStockEval}
+            />
+          )
+        )}
+
+        {/* 2. [P0-2] Top 4 Calm Accumulation KPIs */}
+        <CalmKpiGrid
+          currencyMode={currencyMode}
+          principalKrw={Number(displayKpi?.total_stock_buy) || 0}
+          evalKrw={totalStockEval}
+          netAssetKrw={totalStockEval + (Number(cash_assets?.total_cash_krw) || 0)}
+          cashKrw={Number(cash_assets?.total_cash_krw) || 0}
+          profitKrw={Number(displayKpi?.total_stock_profit) || 0}
+          returnPct={Number(displayKpi?.total_stock_return) || 0}
+          dividendKrw={Number(displayKpi?.total_dividend_profit) || 0}
+          dualSummary={{
+            usdBuy: displayDualKpi.usd.total_buy,
+            usdEval: displayDualKpi.usd.total_eval,
+            krwBuy: displayDualKpi.krw.total_buy,
+            krwEval: displayDualKpi.krw.total_eval,
+          }}
+          taxSummary={calmTaxSummary}
+          priorityBuy={calmPriorityBuy}
+          includeDepositsLabel={includeDeposits ? '' : '(예금 제외)'}
+          onActionPriority={onOpenRebalance}
+        />
+
+        {/* 3. [P0-3 & P1-5] Core Quantity Cards + Legacy Accordion */}
+        <InvestmentAssetsSection
+          includeDeposits={includeDeposits}
+          currencyMode={currencyMode}
+          displayStockAssets={displayStockAssets}
+          investmentAssets={investmentAssets}
+          displayDualKpi={displayDualKpi}
+          displayKpi={displayKpi}
+          weightDriftAssets={null}
+          drift_scale_max={drift_scale_max}
+          viewMode="calm"
+          hasGroupAllocation={Boolean(displayAllocation)}
+        />
+
+        {/* 4. Allocation Donut Charts & Cash Reserves */}
+        <DashboardCharts
+          setChartView={setChartView}
+          chartView={chartView}
+          includeDeposits={includeDeposits}
+          stockDonutData={stockDonutData}
+          totalStockEval={totalStockEval}
+          assetTypeDonutData={assetTypeDonutData}
+        />
+
+        {compact ? (
+          <details className="mobile-summary-detail">
+            <summary>원화·달러 예수금 상세보기</summary>
+            <CashAssetsSection cash_assets={cash_assets} />
+          </details>
+        ) : (
+          <CashAssetsSection cash_assets={cash_assets} />
+        )}
+
+        {/* 5. Secondary Collapsible Realized & Unrealized P&L Summary */}
+        <RealizedProfitSummary dashboardData={dashboardData} onOpenRealized={onOpenRealized} viewMode="calm" />
+
+        <details className="dashboard-calculation-help">
+          <summary>수익률 계산 기준</summary>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
+            보유자산 수익률 = (평가손익 + 세후 배당) ÷ 보유자산 매입원가. 예수금은 총자산에만 포함됩니다.
+          </p>
+        </details>
+      </div>
+    );
+  }
 
   return (
     <div className="portfolio-dashboard">

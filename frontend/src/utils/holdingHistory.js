@@ -30,11 +30,33 @@ export function holdingValue(value,metric){
 }
 
 export function holdingDomain(rows,metric,breakdown=false){
+  if (metric === 'cost_vs_value') {
+    const values = rows.flatMap((r) => [r.cost_krw, r.value_krw])
+      .filter((v) => typeof v === 'number' && Number.isFinite(v));
+    if (!values.length) return [0, 100];
+    const low = Math.min(...values);
+    const high = Math.max(...values);
+    const pad = Math.max((high - low) * 0.15, Math.max(Math.abs(low), Math.abs(high)) * 0.01, 1);
+    return [Math.max(0, low - pad), high + pad];
+  }
   const values=rows.flatMap(r=>[r[metric],...(breakdown?Object.values(r.components||{}).map(c=>c[metric]):[])])
     .filter(v=>typeof v==='number'&&Number.isFinite(v));
   if(!values.length)return [-1,1];
   const low=Math.min(...values),high=Math.max(...values),pad=Math.max((high-low)*.15,Math.max(Math.abs(low),Math.abs(high))*.005,metric==='return_pct'?.02:1);
   return [low-pad,high+pad];
+}
+
+export function holdingContiguousRuns(segments) {
+  const runs = [];
+  for (const seg of segments) {
+    const last = runs.at(-1);
+    if (last && last.at(-1) === seg.from) {
+      last.push(seg.to);
+    } else {
+      runs.push([seg.from, seg.to]);
+    }
+  }
+  return runs;
 }
 
 export function holdingSegments(rows,metric,key=null){

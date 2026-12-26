@@ -55,9 +55,16 @@ function SaleDay({day, rows, missingEvaluation = false}) {
   </div>;
 }
 
-export default function PerformanceChart({ reports = [], dailyReports = [], baselineDate, baselineHoldingProfit, sales, salesError, timeWeighted = false }) {
+export default function PerformanceChart({ reports = [], dailyReports = [], baselineDate, baselineHoldingProfit, sales, salesError, timeWeighted = false, viewMode = 'detailed' }) {
+  const isCalm = viewMode === 'calm';
   const [kind, setKind] = useState(dailyReports.length ? '일' : '월');
-  const [metric, setMetric] = useState('return_pct');
+  const [metric, setMetric] = useState(() => (isCalm && dailyReports.length ? 'principal_vs_value' : 'return_pct'));
+  useEffect(() => {
+    setMetric((prev) => {
+      if (isCalm && kind === '일') return prev === 'return_pct' ? 'principal_vs_value' : prev;
+      return prev === 'principal_vs_value' ? 'return_pct' : prev;
+    });
+  }, [isCalm, kind]);
   const [includeOpeningProfit, setIncludeOpeningProfit] = useState(false);
   const [year, setYear] = useState('latest');
   const [range, setRange] = useState('auto');
@@ -122,9 +129,12 @@ export default function PerformanceChart({ reports = [], dailyReports = [], base
     const x=(event.clientX-rect.left)/rect.width*width;
     navigateRecord(nearestPerformanceRecord(series,x,left,right,daily));
   };
-  const chooseKind = value => { setKind(value); setSelectedKey(null); if (value !== '일' && metric === 'value_krw') setMetric('return_pct'); };
+  const chooseKind = value => { setKind(value); setSelectedKey(null); if (value !== '일' && (metric === 'value_krw' || metric === 'principal_vs_value')) setMetric('return_pct'); };
   const chooseMetric = value => setMetric(value);
-  const metricLabel = metric === 'value_krw' ? '평가액' : metric === 'return_pct'
+  const dualPrincipalValue = daily && metric === 'principal_vs_value';
+  const metricLabel = dualPrincipalValue
+    ? '누적 투입 원금(시작기준+순입금) vs 총 평가액'
+    : metric === 'value_krw' ? '평가액' : metric === 'return_pct'
     ? timeWeighted
       ? daily ? '종가 기준 누적 시간가중 수익률' : '종가 기준 기간 시간가중 수익률'
       : daily ? '기준일부터 누적 금액가중 수익률' : '금액가중 기간 수익률'
@@ -132,8 +142,8 @@ export default function PerformanceChart({ reports = [], dailyReports = [], base
   const tooltipWidth=Math.min(210,right-left);
   const tooltipX=Math.max(left,Math.min(right-tooltipWidth,selectedX-tooltipWidth/2));
   const segments = daily ? dailyPerformanceSegments(series) : [];
-  const signed=metric!=='value_krw';
-  const reference=zeroReference(minimum,maximum,metric,series.map(r=>r.value));
+  const signed=metric!=='value_krw'&&!dualPrincipalValue;
+  const reference=dualPrincipalValue?null:zeroReference(minimum,maximum,metric,series.map(r=>r.value));
   const latest=series.at(-1);
   const ticks = [];
   if (daily && series.length) {
@@ -153,6 +163,7 @@ export default function PerformanceChart({ reports = [], dailyReports = [], base
         <button type="button" className="btn btn-secondary btn-sm" aria-pressed={kind === '연'} onClick={() => chooseKind('연')}>연간</button>
       </div>
       <div role="group" aria-label="성과 그래프 지표">
+        {daily && isCalm && <button type="button" className="btn btn-secondary btn-sm" aria-pressed={metric === 'principal_vs_value'} onClick={() => chooseMetric('principal_vs_value')}>원금 vs 평가액</button>}
         <button type="button" className="btn btn-secondary btn-sm" aria-pressed={metric === 'return_pct'} onClick={() => chooseMetric('return_pct')}>수익률 (%)</button>
         <button type="button" className="btn btn-secondary btn-sm" aria-pressed={metric === 'profit'} onClick={() => chooseMetric('profit')}>손익 (원)</button>
         {daily && <button type="button" className="btn btn-secondary btn-sm" aria-pressed={metric === 'value_krw'} onClick={() => chooseMetric('value_krw')}>평가액 (원)</button>}
@@ -181,19 +192,61 @@ export default function PerformanceChart({ reports = [], dailyReports = [], base
     {!series.length ? <p>표시할 기간 성과 기록이 없습니다. 시작 기준 등록 이후의 평가 기록을 확인해주세요.</p> : <>
       {!daily&&signed&&latest&&<ProfitStatus profit={latest.profit} rate={timeWeighted?latest.twr_pct:latest.return_pct} caption={`최근 기간 · ${latest.label}`}/>}
       {selected && <p className="performance-chart-value" aria-live="polite" aria-atomic="true">
-        <span>{selected.label} · </span><SignedSelection value={selected.value} metric={metric}>{performanceValue(selected.value, metric)}</SignedSelection>
+        <span>{selected.label} · </span>
+        {dualPrincipalValue ? (
+          <span>
+            투입 원금 <strong>{performanceValue(selected.principal_krw, 'principal_vs_value')}</strong>
+            {' · '}총 평가액 <strong style={{ color: 'var(--calm-eval-stroke)' }}>{performanceValue(selected.value, 'principal_vs_value')}</strong>
+          </span>
+        ) : (
+          <SignedSelection value={selected.value} metric={metric}>{performanceValue(selected.value, metric)}</SignedSelection>
+        )}
       </p>}
       <div ref={chartRef} className="performance-chart-scroll" role="region" aria-label={`기간 성과 ${daily ? '연결선' : '막대'}그래프, 선택 기간 전체 표시`} tabIndex={0}>
         <svg viewBox={`0 0 ${width} ${height}`} style={{height}} onClick={selectAtPointer} role="group" aria-label={`${daily ? '일별 누적' : kind === '월' ? `${selectedYear}년 월별` : '연간'} ${metricLabel} 그래프`}>
           {(compact?[0,0.5,1]:[0,0.25,0.5,0.75,1]).map(factor=><text key={`axis-${factor}`} x={left-8} y={y(minimum+factor*(maximum-minimum))+4} textAnchor="end" fill="var(--text-secondary)" fontSize={compact?10:11}>{performanceAxisValue(minimum+factor*(maximum-minimum),metric,maximum-minimum).replaceAll(' ','')}</text>)}
           <rect x={left} y={top} width={right-left} height={bottom-top} fill="transparent"/>
           {(compact?[0,0.5,1]:[0,0.25,0.5,0.75,1]).map(factor => <g key={factor}>
-            <line x1={left} x2={right} y1={y(minimum + factor * (maximum - minimum))} y2={y(minimum + factor * (maximum - minimum))} stroke="var(--border-color)" strokeWidth={factor === 0.5 && metric !== 'value_krw' ? 2 : 1} />
+            <line x1={left} x2={right} y1={y(minimum + factor * (maximum - minimum))} y2={y(minimum + factor * (maximum - minimum))} stroke="var(--border-color)" strokeWidth={factor === 0.5 && metric !== 'value_krw' && !dualPrincipalValue ? 2 : 1} />
           </g>)}
           <ZeroLine reference={reference} left={left} right={right} y={zero} top={top} bottom={bottom}/>
           {daily ? <>
             {selected && <line x1={selectedX} x2={selectedX} y1={top} y2={bottom} stroke="var(--accent-primary)" strokeDasharray="3 3" />}
-            {segments.flatMap(segment => {
+            {dualPrincipalValue ? <>
+              {segments.map((segment) => (
+                <g key={`dual-${segment.to.key}`}>
+                  <path
+                    d={`M ${dailyX(segment.from)} ${bottom} L ${dailyX(segment.from)} ${y(segment.from.value)} L ${dailyX(segment.to)} ${y(segment.to.value)} L ${dailyX(segment.to)} ${bottom} Z`}
+                    fill="var(--calm-eval-fill)"
+                  />
+                  {segment.from.principal_krw != null && segment.to.principal_krw != null && (
+                    <>
+                      <path
+                        d={`M ${dailyX(segment.from)} ${bottom} L ${dailyX(segment.from)} ${y(segment.from.principal_krw)} L ${dailyX(segment.to)} ${y(segment.to.principal_krw)} L ${dailyX(segment.to)} ${bottom} Z`}
+                        fill="var(--calm-principal-fill)"
+                      />
+                      <line
+                        x1={dailyX(segment.from)}
+                        x2={dailyX(segment.to)}
+                        y1={y(segment.from.principal_krw)}
+                        y2={y(segment.to.principal_krw)}
+                        stroke="var(--calm-principal-stroke)"
+                        strokeWidth="2.1"
+                        strokeDasharray="5 4"
+                      />
+                    </>
+                  )}
+                  <line
+                    x1={dailyX(segment.from)}
+                    x2={dailyX(segment.to)}
+                    y1={y(segment.from.value)}
+                    y2={y(segment.to.value)}
+                    stroke="var(--calm-eval-stroke)"
+                    strokeWidth="2.6"
+                  />
+                </g>
+              ))}
+            </> : segments.flatMap(segment => {
               const from={x:dailyX(segment.from),value:segment.from.value},to={x:dailyX(segment.to),value:segment.to.value};
               const parts=signed?splitProfitSegment(from,to):[{from,to,color:'var(--accent-primary)'}];
               return parts.map((part,i)=><line key={`${segment.to.key}-${i}`} x1={part.from.x} x2={part.to.x} y1={y(part.from.value)} y2={y(part.to.value)} stroke={part.color} strokeWidth="2.5"/>);

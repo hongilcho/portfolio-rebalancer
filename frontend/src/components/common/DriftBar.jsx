@@ -9,8 +9,9 @@
  */
 
 import React from 'react';
+import { classifyDriftAction } from '../../utils/calmMetrics';
 
-export default function DriftBar({ drift, scaleMax = 1.0 }) {
+export default function DriftBar({ drift, scaleMax = 1.0, calmMode = false }) {
   const isPositive = drift > 0;
   const isNegative = drift < 0;
   const absDrift = Math.abs(drift);
@@ -21,24 +22,28 @@ export default function DriftBar({ drift, scaleMax = 1.0 }) {
   const widthPx = Math.min(maxPx, Math.round((absDrift / clampedScale) * maxPx));
   
   const formattedDrift = `${isPositive ? '+' : ''}${drift.toFixed(1)}%`;
-  const colorClass = isPositive ? 'var(--color-profit)' : isNegative ? 'var(--color-loss)' : 'var(--text-muted)';
+  const action = calmMode ? classifyDriftAction(drift) : null;
+  const colorClass = calmMode
+    ? (action.status === 'under' ? 'var(--drift-under)' : action.status === 'balanced' ? 'var(--drift-balanced)' : 'var(--drift-over)')
+    : (isPositive ? 'var(--color-profit)' : isNegative ? 'var(--color-loss)' : 'var(--text-muted)');
+  const fillTone = calmMode && action.status === 'balanced' ? 'balanced' : '';
 
   return (
-    <div className="drift-bar-container">
+    <div className={`drift-bar-container${calmMode ? ' is-calm-drift' : ''}`}>
       <div className="drift-label" style={{ color: colorClass }}>
-        {formattedDrift}
+        {calmMode ? `${action.status === 'under' ? '부족 ' : action.status === 'over' ? '초과 ' : '정상 '}${formattedDrift}` : formattedDrift}
       </div>
       <div className="drift-track">
         <div className="drift-center-line" />
         {isPositive && (
           <div 
-            className="drift-bar-fill positive" 
+            className={`drift-bar-fill positive${fillTone ? ` ${fillTone}` : ''}`} 
             style={{ width: `${widthPx}px` }} 
           />
         )}
         {isNegative && (
           <div 
-            className="drift-bar-fill negative" 
+            className={`drift-bar-fill negative${fillTone ? ` ${fillTone}` : ''}`} 
             style={{ width: `${widthPx}px` }} 
           />
         )}

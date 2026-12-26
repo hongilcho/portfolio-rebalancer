@@ -8,7 +8,7 @@ import {useHoldingHistory} from '../../utils/useHoldingHistory';
 import {holdingCurrent} from '../../utils/holdingHistory';
 import {useLedgerRead} from '../../utils/useLedgerRead';
 
-export default function AnalysisTab({ portfolioId, assets, dashboardData, performance, onOpenHistory, focusRequest }) {
+export default function AnalysisTab({ portfolioId, assets, dashboardData, performance, onOpenHistory, focusRequest, viewMode = 'detailed' }) {
   const holdingRef=useRef(null),periodRef=useRef(null),realizedRef=useRef(null);
   const realized = useLedgerRead('realized', portfolioId);
   const holdingHistory = useHoldingHistory(portfolioId, false);
@@ -25,9 +25,9 @@ export default function AnalysisTab({ portfolioId, assets, dashboardData, perfor
     <nav className="profit-scope-navigation" aria-label="손익 분석 구분"><button type="button" className="btn btn-secondary" onClick={()=>jump('period')}>매도분 포함 기간 운용성과</button><button type="button" className="btn btn-secondary" onClick={()=>jump('holding')}>현재 보유자산 손익</button><button type="button" className="btn btn-secondary" onClick={()=>jump('realized')}>실현 매도손익 보고서</button></nav>
     <div ref={periodRef}>
       <PeriodPerformance portfolioId={portfolioId} performance={performance} onOpenHistory={onOpenHistory}
-        sales={realized.data?.sales} salesError={realized.error} baselineHoldingProfit={baselineHolding?.profit_krw} />
+        sales={realized.data?.sales} salesError={realized.error} baselineHoldingProfit={baselineHolding?.profit_krw} viewMode={viewMode} />
     </div>
-    <div ref={holdingRef}><HoldingsPerformanceChart scope={portfolioId} history={holdingHistory}
+    <div ref={holdingRef}><HoldingsPerformanceChart scope={portfolioId} history={holdingHistory} viewMode={viewMode}
       current={holdingCurrent(dashboardData?.kpi)} onOpenPeriod={()=>jump('period')}/></div>
     <div ref={realizedRef}><RealizedGainsPanel portfolioId={portfolioId} assets={assets || []} accounts={accounts} focusRequest={focusRequest}/></div>
     <DepositMaturities assets={assets || []} accounts={accounts} />

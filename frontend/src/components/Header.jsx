@@ -17,7 +17,7 @@
  */
 
 import React, { useState } from 'react';
-import { RefreshCw, Download, Edit3, DollarSign, TrendingUp, Moon, Sun, Coffee, Briefcase, Settings, Coins, LogOut } from 'lucide-react';
+import { RefreshCw, Download, Edit3, DollarSign, TrendingUp, Moon, Sun, Coffee, Briefcase, Settings, Coins, LogOut, Sprout, BarChart2 } from 'lucide-react';
 import { api } from '../utils/api';
 import { formatKRW } from '../utils/formatters';
 
@@ -34,6 +34,8 @@ export default function Header({
   onOpenManagePortfolios,
   currencyMode = 'KRW',
   onCurrencyModeChange,
+  viewMode = 'detailed',
+  onViewModeChange,
   onLogout
 }) {
   const [isEditRateOpen, setIsEditRateOpen] = useState(false);
@@ -153,6 +155,32 @@ export default function Header({
         </div>
 
         <div className="header-controls">
+          {/* Global View Mode Toggle: Calm Accumulation (적립식 모드) vs Detailed P&L (상세 손익 모드) */}
+          {onViewModeChange && (
+            <div className="theme-selector view-mode-selector" role="group" aria-label="화면 표시 모드 전환">
+              <button
+                type="button"
+                className={`theme-btn ${viewMode === 'calm' ? 'active is-calm-mode' : ''}`}
+                aria-pressed={viewMode === 'calm'}
+                onClick={() => onViewModeChange('calm')}
+                title="적립식 모드: 보유 수량, 누적 원금, 리밸런싱 괴리도, 절세 한도 중심으로 차분하게 표시"
+              >
+                <Sprout size={14} />
+                <span>적립식 모드</span>
+              </button>
+              <button
+                type="button"
+                className={`theme-btn ${viewMode === 'detailed' ? 'active' : ''}`}
+                aria-pressed={viewMode === 'detailed'}
+                onClick={() => onViewModeChange('detailed')}
+                title="상세 손익 모드: 모든 평가손익, 총수익률, 환차손익과 손익 색상을 전면 표시"
+              >
+                <BarChart2 size={14} />
+                <span>상세 손익</span>
+              </button>
+            </div>
+          )}
+
           {/* Currency Display Mode Toggle (KRW / USD) - MTS Style */}
           <div className="theme-selector" title="통화 표시 단위 전환 (MTS 스타일)">
             <button

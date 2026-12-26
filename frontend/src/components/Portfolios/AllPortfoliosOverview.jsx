@@ -29,6 +29,8 @@ import AggregatedAssetsTable from './AggregatedAssetsTable';
 import OverviewSummaryCards from './OverviewSummaryCards';
 import HoldingsPerformance from '../Tab6Analysis/HoldingsPerformance';
 import {holdingCurrent} from '../../utils/holdingHistory';
+import { allocationView } from '../../utils/assetAllocation';
+import { summarizeTaxAdvantagedLimits, resolvePriorityBuyTarget } from '../../utils/calmMetrics';
 
 const overviewCache = createOverviewCache();
 
@@ -37,11 +39,15 @@ export default function AllPortfoliosOverview({
   currencyMode = 'KRW',
   forceRefreshOnMount = false,
   onMarketUpdate,
+  viewMode = 'detailed',
+  defaultIncludeCrypto = true,
+  onIncludeCryptoChange = null,
 }) {
-  const [data, setData] = useState(() => overviewCache.get(true));
-  const [loading, setLoading] = useState(() => !overviewCache.get(true));
+  const [data, setData] = useState(() => overviewCache.get(defaultIncludeCrypto));
+  const [loading, setLoading] = useState(() => !overviewCache.get(defaultIncludeCrypto));
   const [refreshing, setRefreshing] = useState(false);
-  const [includeCrypto, setIncludeCrypto] = useState(true);
+  const [includeCrypto, setIncludeCrypto] = useState(defaultIncludeCrypto);
+  const [calmDashboards, setCalmDashboards] = useState({});
   const [error, setError] = useState('');
   const requestSequence = useRef(0);
   const initialRefresh = useRef(forceRefreshOnMount);
@@ -51,7 +57,7 @@ export default function AllPortfoliosOverview({
   const portfolioColors = useMemo(() => ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6', '#3B82F6'], []);
 
   const grand = data?.grand_total || {};
-  const portfolios = data?.portfolios || [];
+  const portfolios = useMemo(() => data?.portfolios || [], [data?.portfolios]);
   const crypto = data?.crypto || null;
   const aggregatedAssets = data?.aggregated_assets || [];
 
@@ -118,8 +124,76 @@ export default function AllPortfoliosOverview({
 
   useMarketRevalidation(data?.market_status, () => loadOverview(false, includeCrypto), includeCrypto, !refreshing);
 
+  // 적립식 모드에서 절세 계좌 한도 달성률 및 대표 성장포트의 최우선 매수 자산을 백엔드 변경 없이 비차단 조회
+  useEffect(() => {
+    if (viewMode !== 'calm' || !portfolios.length) return undefined;
+    let cancelled = false;
+    const seeded = {};
+    for (const p of portfolios) {
+      try {
+        const cached = sessionStorage.getItem('portfolio_dashboard_v2_' + p.id);
+        if (cached) seeded[p.id] = JSON.parse(cached);
+      } catch {
+        // Ignore session cache parse error
+      }
+    }
+    if (Object.keys(seeded).length > 0) {
+      setCalmDashboards((prev) => ({ ...seeded, ...prev }));
+    }
+
+    Promise.all(
+      portfolios.map((p) =>
+        api.getDashboardSummary(p.id)
+          .then((dash) => [p.id, dash])
+          .catch(() => [p.id, null])
+      )
+    ).then((entries) => {
+      if (cancelled) return;
+      const next = {};
+      for (const [pid, dash] of entries) {
+        if (dash) next[pid] = dash;
+      }
+      if (Object.keys(next).length > 0) {
+        setCalmDashboards((prev) => ({ ...prev, ...next }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode, portfolios]);
+
+  const primaryGrowthPortfolio = useMemo(
+    () => portfolios.find((p) => p.is_default) || portfolios[0] || null,
+    [portfolios]
+  );
+
+  const familyTaxSummary = useMemo(() => {
+    if (viewMode !== 'calm') return null;
+    const allAccounts = Object.values(calmDashboards).flatMap(
+      (dash) => dash?.account_summaries || dash?.accounts || []
+    );
+    return summarizeTaxAdvantagedLimits(allAccounts);
+  }, [viewMode, calmDashboards]);
+
+  const primaryPriorityBuy = useMemo(() => {
+    if (viewMode !== 'calm' || !primaryGrowthPortfolio) return null;
+    const dash = calmDashboards[primaryGrowthPortfolio.id];
+    if (!dash) return null;
+    const alloc = allocationView(dash);
+    const driftAssets = !alloc
+      ? (dash.stock_assets || []).filter((item) => !item.is_deposit && item.include_in_rebalance !== false)
+      : null;
+    return resolvePriorityBuyTarget({
+      allocation: alloc,
+      weightDriftAssets: driftAssets,
+      totalBaseKrw: Number(dash.kpi?.total_stock_eval) || 0,
+    });
+  }, [viewMode, primaryGrowthPortfolio, calmDashboards]);
+
   const handleToggleCrypto = () => {
     const nextVal = !includeCrypto;
+    onIncludeCryptoChange?.(nextVal);
     requestSequence.current += 1;
     const cached = overviewCache.get(nextVal);
     setData(cached);
@@ -205,9 +279,18 @@ export default function AllPortfoliosOverview({
         currencyMode={currencyMode}
         grand={grand}
         portfolioColors={portfolioColors}
+        viewMode={viewMode}
+        taxSummary={familyTaxSummary}
+        priorityBuy={primaryPriorityBuy}
+        primaryPortfolioName={primaryGrowthPortfolio?.name || ''}
+        onSelectPrimaryPortfolio={
+          primaryGrowthPortfolio && onSelectPortfolio
+            ? () => onSelectPortfolio(primaryGrowthPortfolio.id)
+            : null
+        }
       />
 
-      <HoldingsPerformance scope="all" includeCrypto={includeCrypto} current={holdingCurrent(grand,true)}
+      <HoldingsPerformance scope="all" includeCrypto={includeCrypto} viewMode={viewMode} current={holdingCurrent(grand,true)}
         components={[...portfolios.map(p=>({id:p.id,name:p.name,metrics:holdingCurrent(p,true)})),
           ...(includeCrypto&&crypto?[{id:'crypto',name:'가상자산',metrics:holdingCurrent(crypto,true)}]:[])]}/>
 

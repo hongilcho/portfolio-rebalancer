@@ -16,15 +16,16 @@ export function performanceSeries(reports, kind, metric, year) {
 export function performanceValue(value, metric, compact = false) {
   if (value === null) return '계산 대기';
   if (metric === 'return_pct') return `${value > 0 ? '+' : ''}${value.toFixed(2)}%`;
-  if (!compact) return formatKRW(value, metric !== 'value_krw');
+  const isUnsignedLevel = metric === 'value_krw' || metric === 'principal_vs_value';
+  if (!compact) return formatKRW(value, !isUnsignedLevel);
   const absolute = Math.abs(value);
-  const sign = value < 0 ? '-' : value > 0 && metric !== 'value_krw' ? '+' : '';
+  const sign = value < 0 ? '-' : value > 0 && !isUnsignedLevel ? '+' : '';
   const unit = absolute >= 100000000 ? [100000000, '억 원'] : absolute >= 10000 ? [10000, '만 원'] : [1, '원'];
   return `${sign}${(absolute / unit[0]).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}${unit[1]}`;
 }
 
 export function performanceAxisValue(value, metric, span) {
-  if (metric !== 'value_krw') return performanceValue(value, metric, true);
+  if (metric !== 'value_krw' && metric !== 'principal_vs_value') return performanceValue(value, metric, true);
   // Choose a shared unit from the axis span so nearby ticks don't all
   // round to "1억 원", or change units when crossing 100 million KRW.
   const [unit, suffix] = span >= 100000000 ? [100000000, '억 원'] : span >= 10000 ? [10000, '만 원'] : [1, '원'];
@@ -40,7 +41,16 @@ export function dailyPerformanceSeries(reports, metric, range = '90', profitOffs
   return ordered.flatMap((row, index) => {
       if (range !== 'all' && performanceDay(row.label) < lastDay - Number(range) + 1) return [];
       const previous = ordered[index - 1];
-      const raw = metric === 'profit' && Number.isFinite(row.profit) ? row.profit + profitOffset : row[metric];
+      const raw = metric === 'principal_vs_value'
+        ? row.value_krw
+        : metric === 'profit' && Number.isFinite(row.profit)
+          ? row.profit + profitOffset
+          : row[metric];
+      const principalRaw = Number.isFinite(Number(row.start_value))
+        ? Math.round(Number(row.start_value) + (Number(row.net_flow) || 0))
+        : Number.isFinite(Number(row.value_krw)) && Number.isFinite(Number(row.profit))
+          ? Math.round(Number(row.value_krw) - Number(row.profit))
+          : null;
       const value = typeof raw === 'number' && Number.isFinite(raw)
         ? ['return_pct', 'twr_pct'].includes(metric) ? (Math.abs(raw) < 0.005 ? 0 : raw) : Math.round(raw) : null;
       // The server's cumulative profit already excludes external cash flows.
@@ -50,7 +60,7 @@ export function dailyPerformanceSeries(reports, metric, range = '90', profitOffs
         profit: previous.start === row.start && Number.isFinite(previous.profit) && Number.isFinite(row.profit)
           ? row.profit - previous.profit : null,
       } : null;
-      return [{ ...row, value, comparison, key: `일/${row.label}` }];
+      return [{ ...row, value, principal_krw: principalRaw, comparison, key: `일/${row.label}` }];
   });
 }
 
@@ -72,11 +82,13 @@ export function dailyPerformanceSegments(series) {
 }
 
 export function performanceDomain(series, metric) {
-  if (metric !== 'value_krw') {
+  if (metric !== 'value_krw' && metric !== 'principal_vs_value') {
     const scale = performanceScale(series, metric);
     return [-scale, scale];
   }
-  const values = series.filter(row => row.value !== null).map(row => row.value);
+  const values = metric === 'principal_vs_value'
+    ? series.flatMap((row) => [row.value, row.principal_krw]).filter((v) => v != null && Number.isFinite(v))
+    : series.filter(row => row.value !== null).map(row => row.value);
   if (!values.length) return [0, 100000];
   const minimum = Math.min(...values), maximum = Math.max(...values);
   // Zoom to the visible change, rather than imposing a 1% NAV margin.

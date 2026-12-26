@@ -22,7 +22,7 @@ import HoldingsPerformance from '../Tab6Analysis/HoldingsPerformance';
 import {holdingCurrent} from '../../utils/holdingHistory';
 
 export default function CryptoTab({ 
-  currentPortfolioId = 'default', forceRefreshOnMount = false
+  currentPortfolioId = 'default', forceRefreshOnMount = false, viewMode = 'detailed'
 }) {
   const [data, setData] = useState(null);
   const requestSequence = useRef(0);
@@ -183,7 +183,7 @@ export default function CryptoTab({
         yoona={yoona}
       />
 
-      <HoldingsPerformance scope="crypto" includeCrypto
+      <HoldingsPerformance scope="crypto" includeCrypto viewMode={viewMode}
         current={holdingCurrent(cryptoTotal,true)}/>
 
       <CryptoCharts

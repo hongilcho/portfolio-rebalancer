@@ -1,7 +1,115 @@
 /** InvestmentAssetsSection: presentation only; state and API actions stay in the parent. */
-import React from 'react';
+import React, { useState } from 'react';
 import { formatKRW, formatUSD, formatQuantity, formatPercent, getProfitColor } from '../../utils/formatters';
 import DriftBar from '../common/DriftBar';
+import CoreAccumulationCards from './CoreAccumulationCards';
+import { partitionHoldingsForCalmView } from '../../utils/calmMetrics';
+
+function LegacyOrDepositRows({ items, currencyMode }) {
+  return (
+    <>
+      <div className="desktop-view">
+        <div className="table-container">
+          <table className="custom-table">
+            <thead>
+              <tr>
+                <th>종목명</th>
+                <th>보유 수량</th>
+                <th>매수원금{currencyMode === 'USD' ? '' : '(원)'}</th>
+                <th>평가금액{currencyMode === 'USD' ? '' : '(원)'}</th>
+                <th>평단가 / 현재가</th>
+                <th>보조 손익 (수익률)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => {
+                const isUs = item.market === 'US';
+                const isUsdMode = currencyMode === 'USD' && isUs;
+                const itemProfit = isUsdMode ? (item.profit_usd || 0) : (item.profit_krw || 0);
+                const itemReturn = isUsdMode ? (item.profit_pct_usd ?? item.profit_pct) : item.profit_pct;
+                return (
+                  <tr key={item.asset_id}>
+                    <td style={{ fontWeight: 600 }}>
+                      {item.name}
+                      {isUs && (
+                        <span className="badge badge-accent" style={{ marginLeft: '6px', fontSize: '0.72rem', padding: '2px 6px' }}>
+                          US
+                        </span>
+                      )}
+                      {item.allocation_group_name && (
+                        <span className="badge" style={{ marginLeft: '6px', fontSize: '0.72rem', background: 'var(--bg-surface)', color: 'var(--text-secondary)' }}>
+                          {item.allocation_group_name}
+                        </span>
+                      )}
+                      {item.is_deposit && item.account_no && (
+                        <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontWeight: 400 }}>
+                          계좌: {item.account_no}
+                        </div>
+                      )}
+                    </td>
+                    <td style={{ fontWeight: 700 }}>{formatQuantity(item.quantity, item.unit)}</td>
+                    <td>{isUsdMode ? formatUSD(item.buy_amount_usd) : formatKRW(item.buy_amount)}</td>
+                    <td style={{ fontWeight: 600 }}>{isUsdMode ? formatUSD(item.eval_amount_usd) : formatKRW(item.eval_amount)}</td>
+                    <td style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                      {isUsdMode ? formatUSD(item.avg_price_usd) : formatKRW(item.avg_price)}
+                      {' / '}
+                      {isUsdMode ? formatUSD(item.current_price_usd) : formatKRW(item.current_price)}
+                    </td>
+                    <td style={{ color: getProfitColor(itemProfit), fontSize: '0.84rem' }}>
+                      <div>
+                        {isUsdMode ? formatUSD(item.profit_usd, true) : `${itemProfit > 0 ? '+' : ''}${formatKRW(item.profit_krw)}`}
+                        {' '}({formatPercent(itemReturn)})
+                      </div>
+                      {(item.dividend_profit_krw > 0 || item.dividend_profit_usd > 0) && (
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                          배당 +{isUsdMode || isUs ? formatUSD(item.dividend_profit_usd) : formatKRW(item.dividend_profit_krw)}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="mobile-view">
+        {items.map((item) => {
+          const isUs = item.market === 'US';
+          const isUsdMode = currencyMode === 'USD' && isUs;
+          const itemProfit = isUsdMode ? (item.profit_usd || 0) : (item.profit_krw || 0);
+          return (
+            <div key={item.asset_id} className="mobile-card-item">
+              <div className="mobile-card-row">
+                <div className="mobile-card-title">
+                  <span>{item.name}</span>
+                  <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem', marginLeft: '6px' }}>
+                    {formatQuantity(item.quantity, item.unit)}
+                  </span>
+                </div>
+                <span className="mobile-card-value">
+                  {isUsdMode ? formatUSD(item.eval_amount_usd) : formatKRW(item.eval_amount)}
+                </span>
+              </div>
+              <div className="mobile-card-row">
+                <span className="mobile-card-subtext">
+                  원금 {isUsdMode ? formatUSD(item.buy_amount_usd) : formatKRW(item.buy_amount)}
+                  {' · '}평단 {isUsdMode ? formatUSD(item.avg_price_usd) : formatKRW(item.avg_price)}
+                </span>
+                <span className="mobile-card-stat" style={{ color: getProfitColor(itemProfit), fontWeight: 500, fontSize: '0.8rem' }}>
+                  {isUsdMode
+                    ? `${formatUSD(item.profit_usd, true)} (${formatPercent(item.profit_pct_usd ?? item.profit_pct)})`
+                    : `${itemProfit > 0 ? '+' : ''}${formatKRW(item.profit_krw)} (${formatPercent(item.profit_pct)})`}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
 
 export default function InvestmentAssetsSection({
   includeDeposits,
@@ -12,7 +120,87 @@ export default function InvestmentAssetsSection({
   displayKpi,
   weightDriftAssets,
   drift_scale_max,
+  viewMode = 'detailed',
+  hasGroupAllocation = false,
 }) {
+  const [showFullTableInCalm, setShowFullTableInCalm] = useState(false);
+
+  if (viewMode === 'calm') {
+    const { coreAssets, legacyAssets, depositAssets } = partitionHoldingsForCalmView(
+      investmentAssets,
+      hasGroupAllocation
+    );
+    const legacyEvalSum = legacyAssets.reduce((sum, item) => sum + (Number(item.eval_amount) || 0), 0);
+    const legacyBuySum = legacyAssets.reduce((sum, item) => sum + (Number(item.buy_amount) || 0), 0);
+    const depositEvalSum = depositAssets.reduce((sum, item) => sum + (Number(item.eval_amount) || 0), 0);
+
+    return (
+      <div className="section-card">
+        <div className="section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <span>🌱 핵심 적립 보유 수량 및 자산 현황 {includeDeposits ? '(예금 포함)' : '(예금 제외)'}</span>
+          {displayStockAssets?.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setShowFullTableInCalm((prev) => !prev)}
+            >
+              {showFullTableInCalm ? '수량 카드 뷰로 접기' : '전체 종목 통합 표 함께 보기'}
+            </button>
+          )}
+        </div>
+
+        {displayStockAssets?.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '28px 16px', color: 'var(--text-muted)' }}>
+            현재 보유 중인 투자 자산이 없습니다. (보유 수량 0주 종목 제외)
+          </div>
+        ) : (
+          <>
+            <CoreAccumulationCards items={coreAssets} currencyMode={currencyMode} />
+
+            {legacyAssets.length > 0 && (
+              <details className="legacy-holdings-accordion">
+                <summary>
+                  <span className="legacy-summary-label">
+                    <span className="legacy-summary-chevron" aria-hidden="true">▸</span>
+                    기존 보유 종목 ({legacyAssets.length}개 · 합계 {formatKRW(legacyEvalSum)} · 원금 {formatKRW(legacyBuySum)} · 자연 희석 중)
+                  </span>
+                  <span className="legacy-summary-action">펼치기</span>
+                </summary>
+                <div className="legacy-holdings-body">
+                  <p className="history-muted" style={{ marginTop: 0, marginBottom: '12px' }}>
+                    신규 매수를 중단하고 포트폴리오 성장에 따라 자연 희석 중인 종목입니다. 자산군 비중과 총자산 합계에는 정상 반영됩니다.
+                  </p>
+                  <LegacyOrDepositRows items={legacyAssets} currencyMode={currencyMode} />
+                </div>
+              </details>
+            )}
+
+            {includeDeposits && depositAssets.length > 0 && (
+              <details className="legacy-holdings-accordion">
+                <summary>
+                  <span className="legacy-summary-label">
+                    <span className="legacy-summary-chevron" aria-hidden="true">▸</span>
+                    🏦 보유 정기예금 ({depositAssets.length}건 · 합계 {formatKRW(depositEvalSum)})
+                  </span>
+                  <span className="legacy-summary-action">펼치기</span>
+                </summary>
+                <div className="legacy-holdings-body">
+                  <LegacyOrDepositRows items={depositAssets} currencyMode={currencyMode} />
+                </div>
+              </details>
+            )}
+
+            {showFullTableInCalm && (
+              <div style={{ marginTop: '18px', paddingTop: '16px', borderTop: '1px solid var(--border-color)' }}>
+                <p className="history-muted" style={{ marginBottom: '10px' }}>전체 보유 종목 통합 대조표</p>
+                <LegacyOrDepositRows items={investmentAssets} currencyMode={currencyMode} />
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <>
       {/* 3. Stock Assets Section */}
