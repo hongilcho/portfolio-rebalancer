@@ -785,8 +785,11 @@ export default function NamuhActivityDiscovery({
 
           {selectedRows.length > 0 && (
             <div className="namuh-approval-footer">
-              <div className="namuh-balance-preview">
-                <h4>선택 {selectedRows.length}건 반영 후 예상 예수금</h4>
+              <details className="namuh-balance-disclosure">
+                <summary className="namuh-balance-summary">
+                  <span>선택 {selectedRows.length}건 반영 후 예상 예수금 ({preview.touchedAccounts.length}개 계좌)</span>
+                  <span className="namuh-balance-toggle-hint">펼쳐서 확인</span>
+                </summary>
                 <div className="namuh-balance-preview-list">
                   {preview.touchedAccounts.map((acc) => (
                     <div key={acc.account_id} className="namuh-balance-preview-item">
@@ -800,7 +803,7 @@ export default function NamuhActivityDiscovery({
                     </div>
                   ))}
                 </div>
-              </div>
+              </details>
               {preview.errors.map((err) => (
                 <p key={err} className="namuh-card-error" role="alert">{err}</p>
               ))}
