@@ -94,6 +94,9 @@ export const api = {
   getBrokerBalanceChecks: (portfolioId) => request(portfolioId ? `/api/sync/namuh/checks?portfolio_id=${encodeURIComponent(portfolioId)}` : '/api/sync/namuh/checks'),
   runBrokerBalanceChecks: (data = {}) => request('/api/sync/namuh/checks/run', { method: 'POST', body: JSON.stringify(data) }),
   dismissBrokerBalanceCheck: (checkId) => request(`/api/sync/namuh/checks/${encodeURIComponent(checkId)}/dismiss`, { method: 'POST' }),
+  discoverNamuhActivities: (data = {}) => request('/api/sync/namuh/discover', { method: 'POST', body: JSON.stringify(data) }),
+  dismissNamuhActivities: (items) => request('/api/sync/namuh/activity/dismiss', { method: 'POST', body: JSON.stringify({ items }) }),
+  restoreNamuhActivity: (data) => request('/api/sync/namuh/activity/restore', { method: 'POST', body: JSON.stringify(data) }),
 
   getActivity: (pid,params) => request(`/api/activity/${encodeURIComponent(pid)}?${new URLSearchParams(params)}`),
   getNhNoticeContext: (pid,day) => request(`/api/nh-notices/${encodeURIComponent(pid)}/context?day=${encodeURIComponent(day)}`),

@@ -30,6 +30,14 @@ def selected_asset_currency(asset, account_id, currency):
 
 
 def validate_notice_fields(import_source, broker_order_no, trade_type, currency, quantity, trade_date):
+    if import_source == 'NAMUH_API':
+        if broker_order_no and not re.fullmatch(r'[0-9]{1,15}', str(broker_order_no)):
+            raise ValueError('나무 API 주문번호 형식을 확인해주세요.')
+        if trade_type not in ('BUY', 'SELL') or currency not in ('KRW', 'USD') or quantity <= 0:
+            raise ValueError('나무 API 체결 거래 유형·통화·수량을 확인해주세요.')
+        if date.fromisoformat(str(trade_date)).isoformat() != str(trade_date):
+            raise ValueError('체결일을 확인해주세요.')
+        return
     if import_source != 'NAMUH_KAKAO' or not re.fullmatch(r'[0-9]{1,10}', broker_order_no or ''):
         raise ValueError('가져오기 출처 또는 주문번호를 확인해주세요.')
     if trade_type not in ('BUY', 'SELL') or currency != 'KRW' or quantity != int(quantity):
@@ -38,9 +46,20 @@ def validate_notice_fields(import_source, broker_order_no, trade_type, currency,
         raise ValueError('체결일을 확인해주세요.')
 
 
-def validate_notice_asset(imported_asset, account_id):
-    if not imported_asset or imported_asset['market'] != 'KR' or imported_asset['is_deposit'] or imported_asset['portfolio_id'] != imported_asset['account_portfolio']:
-        raise ValueError('계좌와 같은 포트폴리오의 국내 종목을 선택해주세요.')
+def validate_notice_asset(imported_asset, account_id, import_source='NAMUH_KAKAO'):
+    allowed_markets = ('KR', 'US') if import_source == 'NAMUH_API' else ('KR',)
+    if (
+        not imported_asset
+        or imported_asset['market'] not in allowed_markets
+        or imported_asset['is_deposit']
+        or imported_asset['portfolio_id'] != imported_asset['account_portfolio']
+    ):
+        msg = (
+            '계좌와 같은 포트폴리오의 주식·ETF·금 종목을 선택해주세요.'
+            if import_source == 'NAMUH_API'
+            else '계좌와 같은 포트폴리오의 국내 종목을 선택해주세요.'
+        )
+        raise ValueError(msg)
     allowed = imported_asset['allowed_accounts'] or []
     if isinstance(allowed, str):
         allowed = json.loads(allowed)

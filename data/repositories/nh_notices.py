@@ -133,12 +133,53 @@ def exchange(db,c,row):
     return dict(usd_event_id=event_id,delta_krw=str(-krw),delta_usd=str(usd))
 
 
+def exchange_out(db,c,row):
+    aid = row['account_id']
+    moment = forex.event_time(row.get('occurred_at') or row['event_date']+'T00:00:00+09:00')
+    c.execute('SELECT deposit_krw,deposit_usd FROM accounts WHERE id=%s', (aid,))
+    cash = c.fetchone()
+    state = forex.load_state(c,aid)
+    krw,usd = positive(row['krw_amount']),positive(row['usd_amount'])
+    event_id = forex.record_exchange_out(db,c,aid,cash,state,moment,usd,krw,
+        'NH 외화매도 환전 · 고시환율 '+str(row.get('quoted_rate') or '미제공'))
+    if not row.get('occurred_at'):
+        c.execute('UPDATE usd_cash_events SET occurred_at=NULL WHERE id=%s', (event_id,))
+    return dict(usd_event_id=event_id,delta_krw=str(krw),delta_usd=str(-usd))
+
+
 def record_trade(db, conn, c, row):
     aid, asset_id, day = row['account_id'], row['asset_id'], row['event_date']
     kind, quantity, price = row['kind'], row['quantity'], row['price']
     currency = row.get('trade_currency', 'KRW')
     order = row['broker_order_no']
+    source = row.get('import_source')
     foreign = currency == 'USD'
+    if source == 'NAMUH_API':
+        c.execute('''SELECT import_source, broker_order_no FROM trade_history WHERE account_id=%s AND asset_id=%s
+            AND trade_date=%s AND trade_type=%s AND currency=%s AND quantity=%s AND price=%s''',
+            (aid, asset_id, day, kind, currency, quantity, price))
+        matches = c.fetchall()
+        if any(t['import_source'] and (not order or not t.get('broker_order_no') or str(t.get('broker_order_no')) == str(order)) for t in matches):
+            raise ValueError('이미 장부에 저장된 체결 내역입니다. 기존 기록을 확인해주세요.')
+        if any(not t['import_source'] for t in matches) and not row.get('duplicate_confirmed'):
+            raise ValueError('같은 매매가 장부에 있습니다. 별도 거래인지 확인해주세요.')
+        fee_val = row.get('fee_amount')
+        fees_krw = float(fee_val) if (fee_val is not None and not foreign) else None
+        fees_usd = float(fee_val) if (fee_val is not None and foreign) else None
+        trade_id = db.new_id()
+        ok, message = trades.execute_trade(
+            db, day, aid, asset_id, kind, quantity, price, currency,
+            exchange_rate=row.get('exchange_rate') or (row.get('quoted_rate') or None),
+            import_source='NAMUH_API',
+            broker_order_no=order or None,
+            transaction=conn,
+            fees_krw=fees_krw,
+            fees_usd=fees_usd,
+            trade_id=trade_id,
+        )
+        if not ok:
+            raise ValueError(message)
+        return dict(trade_id=trade_id)
     if foreign and (kind != 'BUY' or order or not row['fingerprint'] or quantity != int(quantity)):
         raise ValueError('미국 USD 전량 매수 알림의 수량과 거래 정보를 확인해주세요.')
     if foreign or kind == 'SELL':
@@ -179,7 +220,7 @@ def commit(db,pid,payload):
         if existing:
             prior=plain(existing['payload'])
             for old_row in prior['rows']:
-                for key,value in dict(destination_account_id=None,cross_portfolio=False,counterparty_flow_id=None,reported_available_krw=None,reference_date=None,dividend_ex_date=None,gross_amount=None,tax_amount=None,dividend_currency='KRW',fee_amount=None,krw_tax=0,tax_cash_applied=False,tax_already_reflected=False,receipt_rate=0,tax_receipt_id=None,trade_currency='KRW').items():
+                for key,value in dict(destination_account_id=None,cross_portfolio=False,counterparty_flow_id=None,reported_available_krw=None,reference_date=None,dividend_ex_date=None,gross_amount=None,tax_amount=None,dividend_currency='KRW',fee_amount=None,krw_tax=0,tax_cash_applied=False,tax_already_reflected=False,receipt_rate=0,tax_receipt_id=None,trade_currency='KRW',import_source=None,exchange_rate=None).items():
                     old_row.setdefault(key,value)
             if prior != payload: raise ValueError('같은 저장 요청의 내용이 바뀌었습니다. 기존 저장 결과를 먼저 확인해주세요.')
             if existing['reversed_at']: raise ValueError('취소된 요청입니다. 새 알림 목록으로 다시 확인해주세요.')
@@ -219,6 +260,11 @@ def commit(db,pid,payload):
                           (row['account_id'],day,row['usd_amount'],row['krw_amount']))
                 if c.fetchone() and not row['duplicate_confirmed']: raise ValueError('동일한 환전 기록이 있습니다. 별도 환전인지 확인해주세요.')
                 result=exchange(db,c,row)
+            elif row['kind']=='EXCHANGE_OUT':
+                c.execute("SELECT id FROM usd_cash_events WHERE account_id=%s AND event_date=%s AND kind='EXCHANGE_OUT' AND usd_amount=%s AND krw_amount=%s AND reversed_at IS NULL",
+                          (row['account_id'],day,row['usd_amount'],row['krw_amount']))
+                if c.fetchone() and not row['duplicate_confirmed']: raise ValueError('동일한 외화매도 환전 기록이 있습니다. 별도 환전인지 확인해주세요.')
+                result=exchange_out(db,c,row)
             elif row['kind'] in ('BUY','SELL'):
                 result=record_trade(db,conn,c,row)
             else:
@@ -281,7 +327,7 @@ def undo(db,pid,batch_id):
             if item['kind'] in ('BUY','SELL'):
                 ok,msg=trades.delete_trades(db,[result['trade_id']],transaction=conn,restore_from_checkpoint=True)
                 if not ok: raise ValueError(msg)
-            elif item['kind']=='EXCHANGE_IN' or (item['kind']=='DIVIDEND' and result.get('usd_event_id')):
+            elif item['kind'] in ('EXCHANGE_IN','EXCHANGE_OUT') or (item['kind']=='DIVIDEND' and result.get('usd_event_id')):
                 forex.reverse_latest(c,item['account_id'],result['usd_event_id'])
             if result.get('created_flow'):
                 c.execute('UPDATE performance_flows SET voided=TRUE WHERE id=%s', (result['flow_id'],))

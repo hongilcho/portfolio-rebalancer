@@ -75,11 +75,12 @@ def execute_trade(
                 a.portfolio_id, c.portfolio_id AS account_portfolio FROM assets a
                 JOIN accounts c ON c.id=%s WHERE a.id=%s''', (str(account_id), str(asset_id)))
             imported_asset = cursor.fetchone()
-            validate_notice_asset(imported_asset, account_id)
-            cursor.execute('''SELECT id FROM trade_history WHERE account_id=%s AND trade_date=%s
-                AND import_source=%s AND broker_order_no=%s''', (str(account_id), trade_date, import_source, broker_order_no))
-            if cursor.fetchone():
-                raise ValueError('이미 장부에 저장된 주문입니다. 기존 기록을 확인해주세요.')
+            validate_notice_asset(imported_asset, account_id, import_source)
+            if import_source and broker_order_no:
+                cursor.execute('''SELECT id FROM trade_history WHERE account_id=%s AND trade_date=%s
+                    AND import_source=%s AND broker_order_no=%s''', (str(account_id), trade_date, import_source, broker_order_no))
+                if cursor.fetchone():
+                    raise ValueError('이미 장부에 저장된 주문입니다. 기존 기록을 확인해주세요.')
         dep_krw = float(acc_row.get('deposit_krw') or 0.0)
         dep_usd = float(acc_row.get('deposit_usd') or 0.0)
         state = forex.load_state(cursor, account_id)
@@ -94,6 +95,9 @@ def execute_trade(
                     raise ValueError('매도대금 수취기준환율을 입력해주세요.')
                 forex.execute_managed_trade(db, cursor, account_id, asset_id, new_trade_id,
                                             state, acc_row, trade_date, trade_type, quantity, price, exchange_rate)
+                if import_source:
+                    cursor.execute('UPDATE trade_history SET import_source=%s, broker_order_no=%s WHERE id=%s',
+                                   (import_source, broker_order_no or None, new_trade_id))
                 trade_costs.apply(cursor, new_trade_id, costs, basis)
                 if transaction is None: conn.commit()
                 return True, '계좌 달러 평균환율로 매매 기록과 원가를 저장했습니다.'
@@ -136,7 +140,7 @@ def execute_trade(
         """, (new_trade_id, trade_date, str(account_id), str(asset_id), trade_type, quantity, price, currency, exchange_rate, delta_krw, delta_usd))
         if import_source:
             cursor.execute('UPDATE trade_history SET import_source=%s, broker_order_no=%s WHERE id=%s',
-                           (import_source, broker_order_no, new_trade_id))
+                           (import_source, broker_order_no or None, new_trade_id))
         if trade_type in ('BUY', 'SELL'):
             cursor.execute("""
                 UPDATE accounts SET deposit_krw = %s, deposit_usd = %s WHERE id = %s

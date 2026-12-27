@@ -2024,3 +2024,472 @@ body {
     justify-content: space-between;
   }
 }
+
+/* Namuh Unrecorded Activity Discovery & Mobile-First Approval Inbox */
+.namuh-discovery-panel {
+  margin-bottom: 16px;
+  border: 1px solid var(--border-color);
+  word-break: keep-all;
+}
+.namuh-discovery-head {
+  margin-bottom: 12px;
+}
+.namuh-discovery-head h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 4px 0;
+}
+.namuh-discovery-bar {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(150px, 1.2fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+.namuh-discovery-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.namuh-discovery-filter-group label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.namuh-discover-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 10px 16px;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.namuh-nowrap-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.namuh-sync-alert {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+.namuh-sync-alert.is-error {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: var(--text-primary);
+}
+.namuh-sync-alert.is-ok {
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+.namuh-discovery-results {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.namuh-unsupported-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card-subtle);
+  border: 1px dashed var(--border-color);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.namuh-unsupported-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 240px;
+}
+.namuh-unsupported-text strong {
+  color: var(--text-primary);
+  font-size: 0.88rem;
+}
+.namuh-discovery-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.namuh-count-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.namuh-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.namuh-chip.is-primary {
+  background: rgba(99, 102, 241, 0.14);
+  color: var(--accent-primary);
+}
+.namuh-chip.is-warn {
+  background: rgba(245, 158, 11, 0.15);
+  color: #d97706;
+}
+.namuh-chip-toggle {
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.namuh-empty-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card-subtle);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+.namuh-candidate-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.namuh-sync-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.namuh-sync-card.is-selected {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px var(--accent-primary);
+}
+.namuh-sync-card.status-already_recorded,
+.namuh-sync-card.status-dismissed {
+  opacity: 0.68;
+  background: var(--bg-card-subtle);
+}
+.namuh-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.namuh-card-check-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.namuh-card-check-wrap input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.namuh-seq-label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.namuh-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.namuh-kind-badge.tone-inflow {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+}
+.namuh-kind-badge.tone-transfer {
+  background: rgba(99, 102, 241, 0.14);
+  color: var(--accent-primary);
+}
+.namuh-kind-badge.tone-fx {
+  background: rgba(14, 165, 233, 0.14);
+  color: #0284c7;
+}
+.namuh-kind-badge.tone-sell {
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+}
+.namuh-kind-badge.tone-buy {
+  background: rgba(59, 130, 246, 0.15);
+  color: #2563eb;
+}
+.namuh-kind-badge.tone-outflow,
+.namuh-kind-badge.tone-info {
+  background: rgba(148, 163, 184, 0.18);
+  color: var(--text-secondary);
+}
+.namuh-account-pill {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  padding: 3px 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.namuh-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.namuh-card-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+.namuh-ticker-sub {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.namuh-card-amount {
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+.namuh-amount-total {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.namuh-card-sub {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.namuh-inline-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border-color);
+}
+.namuh-inline-controls label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.namuh-mode-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.namuh-pill-btn,
+.namuh-quick-peer-btn {
+  border: 1px solid var(--border-color);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border-radius: var(--radius-full);
+  padding: 6px 12px;
+  min-height: 36px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.namuh-pill-btn.is-active,
+.namuh-quick-peer-btn.is-selected {
+  border-color: var(--accent-primary);
+  background: rgba(99, 102, 241, 0.14);
+  color: var(--accent-primary);
+  font-weight: 700;
+}
+.namuh-peer-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.namuh-quick-peers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.namuh-inline-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.namuh-dup-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.84rem;
+}
+.namuh-dup-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.namuh-card-note {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: 1.45;
+}
+.namuh-card-error {
+  font-size: 0.82rem;
+  color: #ef4444;
+  font-weight: 600;
+  margin: 0;
+}
+.namuh-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-color);
+}
+.namuh-status-tag.is-done {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #10b981;
+  white-space: nowrap;
+}
+.namuh-approval-footer {
+  position: sticky;
+  bottom: 10px;
+  z-index: 15;
+  background: var(--bg-surface);
+  border: 2px solid var(--accent-primary);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.namuh-balance-disclosure {
+  border-radius: var(--radius-sm);
+}
+.namuh-balance-summary {
+  list-style: none;
+  min-height: 36px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.namuh-balance-summary::-webkit-details-marker {
+  display: none;
+}
+.namuh-balance-toggle-hint {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--accent-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.namuh-balance-disclosure[open] .namuh-balance-toggle-hint {
+  display: none;
+}
+.namuh-balance-disclosure[open] .namuh-balance-preview-list {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-color);
+}
+.namuh-balance-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+.namuh-balance-preview-item {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.namuh-preview-acct {
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.namuh-bulk-approve-btn {
+  min-height: 48px;
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .namuh-discovery-bar {
+    grid-template-columns: minmax(96px, 0.72fr) minmax(0, 1.28fr);
+  }
+  .namuh-discover-submit {
+    grid-column: 1 / -1;
+    min-height: 48px;
+    font-size: 0.95rem;
+  }
+  .namuh-inline-two-col {
+    grid-template-columns: 1fr;
+  }
+  .namuh-sync-card {
+    padding: 14px;
+  }
+  .namuh-approval-footer {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .namuh-bulk-approve-btn {
+    min-height: 44px;
+  }
+}

@@ -457,4 +457,192 @@ class NamuhAPIClient:
             
         return dom_data, None
 
+    @staticmethod
+    def _clean_account_no(account_no: str) -> str:
+        return "".join(ch for ch in str(account_no or "") if ch.isdigit())
+
+    @classmethod
+    def _mask_account_no(cls, account_no: str) -> str:
+        digits = cls._clean_account_no(account_no)
+        if len(digits) < 6:
+            return "***"
+        return f"{digits[:3]}****{digits[-3:]}"
+
+    def _post_inquiry(
+        self,
+        path: str,
+        input_0: dict,
+        *,
+        paginate: bool = False,
+        list_key: str = "Output_0",
+        max_pages: int = 10,
+    ):
+        """
+        공통 읽기 전용 계좌/거래내역 조회 헬퍼.
+        - 250ms 쓰로틀링(_throttle) 준수
+        - 401 응답 시에만 토큰 1회 재발급 (429에서는 재발급 금지)
+        - cts / cts_flag 응답 헤더 기반 연속조회 및 동일 cts 무한루프 차단
+        - 데이터 0건 응답(Output 블록 부재, 13578/11512 등)은 빈 배열로 정상 반환
+        """
+        token = self.get_access_token()
+        if not token:
+            return None, "토큰 발급 실패"
+
+        rows = []
+        meta = {}
+        prev_cts = ""
+        next_cts = ""
+        last_rsp_cd = ""
+        last_rsp_msg = ""
+        retried_auth = False
+
+        page = 0
+        while page < max(1, max_pages if paginate else 1):
+            headers = {
+                "content-type": "application/json;charset=utf-8",
+                "Authorization": f"Bearer {token}",
+            }
+            if paginate and next_cts:
+                headers["cts"] = next_cts
+
+            try:
+                self._throttle()
+                res = requests.post(
+                    f"{self.base_url}{path}",
+                    headers=headers,
+                    json={"Input_0": input_0},
+                    timeout=10,
+                    verify=False,
+                )
+            except Exception as exc:
+                return None, f"네트워크 오류: {exc}"
+
+            if res.status_code == 401 and not retried_auth:
+                retried_auth = True
+                with self._lock:
+                    self.access_token = None
+                    self.token_expiry = 0
+                token = self.get_access_token()
+                if not token:
+                    return None, "토큰 재발급 실패"
+                continue
+
+            try:
+                data = res.json()
+            except Exception:
+                data = {}
+
+            last_rsp_cd = str(data.get("rsp_cd") or "")
+            last_rsp_msg = str(data.get("rsp_msg") or "").strip()
+
+            if res.status_code != 200:
+                if last_rsp_cd in ("IGW40018", "IGW40011"):
+                    return None, f"UNSUPPORTED_ACCOUNT:{last_rsp_cd}:{last_rsp_msg}"
+                masked = self._mask_account_no(input_0.get("act_no", ""))
+                print(f"Namuh Inquiry Error on {path} ({masked}): HTTP {res.status_code} {last_rsp_cd} {last_rsp_msg}")
+                return None, f"{last_rsp_cd or res.status_code}: {last_rsp_msg or '나무 API 조회 실패'}"
+
+            if page == 0 and isinstance(data.get("Output_0"), dict):
+                meta = data["Output_0"]
+
+            block = data.get(list_key)
+            if isinstance(block, list):
+                rows.extend(block)
+
+            page += 1
+            if not paginate:
+                break
+            cts_flag = str(res.headers.get("cts_flag") or "").strip().upper()
+            candidate_cts = str(res.headers.get("cts") or "").strip()
+            if cts_flag != "Y" or not candidate_cts or candidate_cts == prev_cts or candidate_cts == next_cts:
+                break
+            prev_cts = next_cts
+            next_cts = candidate_cts
+
+        return {
+            "rows": rows,
+            "meta": meta,
+            "rsp_cd": last_rsp_cd,
+            "rsp_msg": last_rsp_msg,
+        }, None
+
+    def fetch_account_list(self):
+        """운영 토큰에 연결된 나무 API 허용 계좌 목록(/n2/acctinfo)을 조회합니다."""
+        data, err = self._post_inquiry("/n2/acctinfo", {}, paginate=False, list_key="Output_0")
+        if data is None:
+            return None, err
+        accounts = []
+        for row in data["rows"]:
+            acct_type = str(row.get("acct_type") or "")
+            digits = self._clean_account_no(row.get("acct_no"))
+            if digits and acct_type in ("01", "02", ""):
+                accounts.append({"account_no": digits, "acct_type": acct_type})
+        return accounts, None
+
+    def fetch_total_transactions(self, account_no: str, start_dt: str, end_dt: str):
+        """계좌 종합거래내역(HTS 8203)을 연속조회로 수집합니다 (CMA 오토스윕 미포함 iqr_rge_cd=1)."""
+        payload = {
+            "iqr_tp_cd": "1",
+            "iqr_rge_cd": "1",
+            "act_no": self._clean_account_no(account_no),
+            "iqr_sta_dt": str(start_dt).replace("-", ""),
+            "iqr_end_dt": str(end_dt).replace("-", ""),
+            "iem_llf_cd": "00",
+            "act_trd_dtl_cd": "00",
+        }
+        return self._post_inquiry("/common/inquiry/v1/totalTransaction", payload, paginate=True, list_key="Output_0")
+
+    def fetch_deposit_withdrawals(self, account_no: str, start_dt: str, end_dt: str):
+        """계좌 입출금·이체 내역(HTS 8207)을 연속조회로 수집합니다."""
+        payload = {
+            "iqr_tp_cd": "1",
+            "act_no": self._clean_account_no(account_no),
+            "iqr_sta_dt": str(start_dt).replace("-", ""),
+            "iqr_end_dt": str(end_dt).replace("-", ""),
+            "act_trd_dtl_cd": "01",
+        }
+        return self._post_inquiry("/common/inquiry/v1/depositWithdrawal", payload, paginate=True, list_key="Output_0")
+
+    def fetch_kr_order_executions(self, account_no: str, orr_dt: str):
+        """국내주식·ETF 일별 주문 체결내역(HTS 8110, 체결일 기준)을 조회합니다."""
+        payload = {
+            "orr_dt": str(orr_dt).replace("-", ""),
+            "act_no": self._clean_account_no(account_no),
+            "orr_mkt_cd": "00",
+            "ost_cns_dit": "1",
+        }
+        return self._post_inquiry("/krstock/inquiry/v1/dailyOrderExecution", payload, paginate=True, list_key="Output_0")
+
+    def fetch_gold_order_executions(self, account_no: str, orr_dt: str):
+        """KRX 금현물 일별 주문 체결내역(체결일 기준)을 조회합니다."""
+        payload = {
+            "orr_dt": str(orr_dt).replace("-", ""),
+            "act_no": self._clean_account_no(account_no),
+            "orr_mkt_cd": "08",
+            "ost_cns_dit": "1",
+        }
+        return self._post_inquiry("/krgold/inquiry/v1/goldExecution", payload, paginate=True, list_key="Output_0")
+
+    def fetch_us_order_executions(self, account_no: str, orr_dt: str):
+        """해외(미국) 주식·ETF 일별 체결 주문내역(미국 현지 주문일 기준)을 조회합니다."""
+        payload = {
+            "orr_dt": str(orr_dt).replace("-", ""),
+            "act_no": self._clean_account_no(account_no),
+            "sby_dit_cd": "0",
+            "sot_dit": "0",
+            "ost_cns_dit": "1",
+        }
+        return self._post_inquiry("/gbstock/inquiry/v1/unexecuted", payload, paginate=True, list_key="Output_0")
+
+    def fetch_us_daily_transactions(self, account_no: str, start_dt: str, end_dt: str):
+        """해외주식 일별거래내역(외화배당 세액·적용환율·결제 수수료 확인용)을 조회합니다."""
+        payload = {
+            "act_no": self._clean_account_no(account_no),
+            "iqr_sta_dt": str(start_dt).replace("-", ""),
+            "iqr_end_dt": str(end_dt).replace("-", ""),
+            "act_trd_cfc_cd": "00",
+            "iem_mlf_cd": "00001",
+        }
+        return self._post_inquiry("/gbstock/inquiry/v1/dailyTransaction", payload, paginate=True, list_key="Output_0")
+
 nh_api_client = NamuhAPIClient()
