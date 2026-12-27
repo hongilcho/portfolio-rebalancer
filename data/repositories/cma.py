@@ -17,16 +17,28 @@ def scope(c, pid, aid):
 
 
 def read_book(db, pid, aid):
+    from datetime import date, timedelta
     with db.connect() as conn, conn.cursor(cursor_factory=RealDictCursor) as c:
         account, token = scope(c,pid,aid)
-        c.execute('SELECT MAX(event_date) AS day FROM portfolio_cma.income WHERE account_id=%s', (aid,))
+        c.execute('SELECT MAX(event_date) AS day FROM portfolio_cma.income WHERE account_id=%s AND reversed_at IS NULL', (aid,))
         last=c.fetchone()['day']
+        c.execute('SELECT MAX(event_date) AS day FROM ledger_adjustments WHERE account_id=%s AND reversed_at IS NULL', (aid,))
+        last_adj=c.fetchone()['day']
         c.execute('SELECT recognized_on,details FROM portfolio_cma.openings WHERE account_id=%s AND reversed_at IS NULL', (aid,))
         opening=c.fetchone()
         details=opening['details'] if opening else {}
         if isinstance(details,str):details=__import__('json').loads(details)
+        base_start = (
+            date.fromisoformat(str(last or details.get('source_start') or opening['recognized_on']))
+            if (last or opening)
+            else None
+        )
+        if last_adj is not None:
+            post_adj = date.fromisoformat(str(last_adj)) + timedelta(days=1)
+            if base_start is None or post_adj > base_start:
+                base_start = post_adj
         return dict(account=plain(account), book_token=token,
-            source_start=str(last or details.get('source_start') or opening['recognized_on']) if last or opening else None)
+            source_start=base_start.isoformat() if base_start else None)
 
 
 def record_observation(db, pid, aid, evidence, expected_token, *, reconciliation=None):

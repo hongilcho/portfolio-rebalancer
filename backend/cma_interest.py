@@ -27,8 +27,14 @@ def existing_nh_balance(pid, aid, *, start_date=None):
     day=moment(datetime.now(timezone.utc)).date()
     from datetime import date
     # Include recent paid days on first activation, including non-business days.
-    start=date.fromisoformat(start_date) if start_date else day-timedelta(days=2)
-    if not 0<=(day-start).days<=30:raise ValueError('CMA 미확인 기간이 30일을 넘었습니다. 기존 명세를 검토해주세요.')
+    start = date.fromisoformat(start_date) if start_date else day - timedelta(days=2)
+    if start > day:
+        start = day
+    elif (day - start).days > 29:
+        # Slide long idle/zero-balance gaps to a 30-day rolling verification window
+        # (29d + 1d prior-day snapshot = 30d <= 31d NH bound). Opening-balance and
+        # cash-chain proofs in cma_reconciliation still fail closed on real gaps.
+        start = day - timedelta(days=29)
     data=snapshot(nh_api_client,account['account_no'],(start-timedelta(days=1)).isoformat(),day.isoformat())
     balance=data['queries'][BALANCE]['pages'][-1]['data']
     evidence=observe_balance(balance,moment(data['observed_at']))

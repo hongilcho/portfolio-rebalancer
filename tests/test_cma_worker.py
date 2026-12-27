@@ -151,3 +151,59 @@ def test_write_off_worker_never_posts_even_with_old_auto_policy(book,monkeypatch
     monkeypatch.setenv('CMA_INTEREST_WRITES_ENABLED','0')
     worker.tick();clock[0]=NOW
     assert worker.tick()[0]['state']=='WRITE_DISABLED_REVIEW' and book.balances()[0]==4800000
+
+
+def test_read_book_advances_source_start_past_active_ledger_adjustment(book):
+    book.raw.execute(
+        """INSERT INTO portfolio_cma.income(
+               id, portfolio_id, account_id, request_id, observation_id,
+               event_date, amount_krw, before_cash, after_cash, after_token
+           ) VALUES('inc-1','p','acc','req-inc','obs-1','2026-10-29',500,4800000,4800500,'tok')"""
+    )
+    book.raw.execute(
+        """INSERT INTO ledger_adjustments(
+               id, portfolio_id, account_id, request_id, event_date, kind, reason,
+               request, before_state, after_state, history, reversed_at
+           ) VALUES('adj-active','p','acc','req-adj-1','2026-11-05','BALANCE_SETTLEMENT','settled','{}','{}','{}','[]',NULL)"""
+    )
+    # Reversed adjustment later than active one must be ignored.
+    book.raw.execute(
+        """INSERT INTO ledger_adjustments(
+               id, portfolio_id, account_id, request_id, event_date, kind, reason,
+               request, before_state, after_state, history, reversed_at
+           ) VALUES('adj-rev','p','acc','req-adj-2','2026-11-10','BALANCE_SETTLEMENT','reverted','{}','{}','{}','[]','2026-11-11T00:00:00Z')"""
+    )
+    book.commit()
+    assert cma.read_book(book.ctx, 'p', 'acc')['source_start'] == '2026-11-06'
+
+
+def test_existing_nh_balance_slides_long_idle_gap_to_30_day_rolling_window(monkeypatch):
+    from datetime import date, timedelta
+    from data import data_manager, cma_nh
+    from backend import cma_interest as cma_worker
+
+    fixed_now = NOW
+    fixed_day = fixed_now.date()
+    monkeypatch.setattr(
+        cma_worker,
+        'datetime',
+        type('FixedDateTime', (), {'now': staticmethod(lambda tz=None: fixed_now)}),
+    )
+    monkeypatch.setattr(
+        data_manager,
+        'get_all_accounts',
+        lambda **_: [dict(id='acc', account_type='CMA', account_no='SYNTHETIC_ONLY')],
+    )
+    fetch = Mock(return_value=dict(observed_at=fixed_now.isoformat(), queries={cma_nh.BALANCE: dict(pages=[dict(data=wire())])}))
+    monkeypatch.setattr(cma_nh, 'snapshot', fetch)
+
+    # Gap > 30 days slides start to day - 29 (so snapshot fetches [day - 30, day] == 30d window).
+    result_gap = existing_nh_balance('p', 'acc', start_date='2026-08-01')
+    assert result_gap['state'] == 'CASH_RETURNED'
+    assert fetch.call_args.args[2:] == ((fixed_day - timedelta(days=30)).isoformat(), fixed_day.isoformat())
+
+    # Future start_date clamps to fixed_day (snapshot fetches [day - 1, day]).
+    future_day = (fixed_day + timedelta(days=1)).isoformat()
+    result_future = existing_nh_balance('p', 'acc', start_date=future_day)
+    assert result_future['state'] == 'CASH_RETURNED'
+    assert fetch.call_args.args[2:] == ((fixed_day - timedelta(days=1)).isoformat(), fixed_day.isoformat())
