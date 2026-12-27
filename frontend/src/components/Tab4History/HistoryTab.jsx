@@ -23,6 +23,7 @@ import {ClipboardPaste,PenLine,Wallet,History} from 'lucide-react';
 import UsdLedgerPanel from './UsdLedgerPanel';
 import DepositLedgerPanel from './DepositLedgerPanel';
 import NamuhMessageImport from './NamuhMessageImport';
+import NamuhActivityDiscovery from './NamuhActivityDiscovery';
 import LedgerCorrectionPanel from './LedgerCorrectionPanel';
 import CmaIncomePanel from './CmaIncomePanel';
 import CashSettlementPanel from './CashSettlementPanel';
@@ -135,8 +136,9 @@ export default function HistoryTab({
   const [recordRevision,setRecordRevision]=useState(0);
   useEffect(()=>{setRecordRevision(n=>n+1);},[refreshRevision]);
   useEffect(()=>()=>onBusyChange?.(false),[onBusyChange]);
-  const [childBusy,setChildBusy]=useState({nh:false,usd:false,history:false,correction:false,funds:false,deposits:false});
+  const [childBusy,setChildBusy]=useState({discover:false,nh:false,usd:false,history:false,correction:false,funds:false,deposits:false});
   const [childWriting,setChildWriting]=useState({});
+  const discoverBusy=useCallback((value,writing=value)=>{setChildBusy(old=>({...old,discover:value}));setChildWriting(old=>({...old,discover:writing}));},[]);
   const nhBusy=useCallback((value,writing=value)=>{setChildBusy(old=>({...old,nh:value}));setChildWriting(old=>({...old,nh:writing}));},[]);
   const usdBusy=useCallback((value,writing=value)=>{setChildBusy(old=>({...old,usd:value}));setChildWriting(old=>({...old,usd:writing}));},[]);
   const fundsBusy=useCallback((value,writing=value)=>{setChildBusy(old=>({...old,funds:value}));setChildWriting(old=>({...old,funds:writing}));},[]);
@@ -302,6 +304,9 @@ export default function HistoryTab({
       </div>}
       {embedded && <p className="execution-save-note">저장하면 5번 장부에 기록되고 이번 투자 회차의 실행 실적에 함께 반영됩니다.</p>}
       <div id={embedded?'execution-input-panel':'history-input-panel'} role={embedded?undefined:'tabpanel'} aria-labelledby={embedded?undefined:'history-input-tab'} hidden={effectiveView!=='input'}>
+        {!embedded && <NamuhActivityDiscovery key={`discover/${currentPortfolioId}`} portfolioId={currentPortfolioId} accounts={accounts}
+          disabled={busy && !childBusy.discover} onBusyChange={discoverBusy} onChanged={changed}
+          onOpenKakaoPaste={()=>{setMethod('nh');requestAnimationFrame(()=>document.querySelector('.history-notices')?.scrollIntoView?.({behavior:'smooth',block:'start'}));}}/>}
         <div className="history-methods" aria-label="입력 방법">
           {(embedded?[['nh','체결 알림 붙여넣기',ClipboardPaste],['manual','직접 입력',PenLine]]:[['nh','NH 알림 가져오기',ClipboardPaste],['manual','직접 입력',PenLine],['usd','달러 관리',Wallet]]).filter(([id])=>!(embedded && id==='nh' && task?.currency==='USD' && task.kind==='SELL')).map(([id,label,Icon])=><button key={id} className="btn btn-secondary" type="button" aria-pressed={method===id || (embedded && method==='usd' && id==='manual')} disabled={navigationBusy} onClick={()=>id==='manual'?manualMode():setMethod(id)}><Icon size={16}/>{embedded && !['BUY','SELL'].includes(task?.kind) && id==='nh'?'NH 알림 붙여넣기':label}</button>)}
         </div>

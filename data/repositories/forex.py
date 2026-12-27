@@ -129,6 +129,22 @@ def record_exchange_in(db, cursor, account_id, account, state, moment, usd_amoun
                         -krw, amount, before, after, notes)
 
 
+def record_exchange_out(db, cursor, account_id, account, state, moment, usd_amount, krw_amount, notes=''):
+    """Caller holds the account lock and owns commit/rollback (USD -> KRW conversion)."""
+    amount, krw = positive(usd_amount), positive(krw_amount)
+    if not state:
+        raise ValueError('달러 시작 잔액의 기준환율을 먼저 등록해주세요.')
+    validate_state(state, account, moment)
+    before = snapshot(state)
+    usd, cost, _ = spend(state['usd_balance'], state['cost_krw'], amount)
+    save_state(cursor, account_id, usd, cost, moment.date())
+    after = snapshot(dict(usd_balance=usd, cost_krw=cost, last_event_date=moment.date()))
+    cursor.execute('UPDATE accounts SET deposit_krw = deposit_krw + %s, deposit_usd = %s WHERE id = %s',
+                   (krw, usd, str(account_id)))
+    return append_event(db, cursor, account_id, 'EXCHANGE_OUT', moment, amount, krw, krw / amount,
+                        krw, -amount, before, after, notes)
+
+
 def record_cash_event(db, account_id, kind, occurred_at, usd_amount=0, krw_amount=0, rate=0, notes='', transaction=None):
     """Opening never changes holdings; exchange amounts are net cash movements."""
     conn = transaction if transaction is not None else db.connect()
