@@ -858,7 +858,8 @@ def normalize_broker_activities(
                     '_seq': seq_counter,
                 })
 
-    paired_candidates = _pair_internal_transfers(raw_candidates, portfolio_id=portfolio_id)
+    deduped_raw = _dedupe_raw_candidates(raw_candidates)
+    paired_candidates = _pair_internal_transfers(deduped_raw, portfolio_id=portfolio_id)
     deduped_candidates = [_classify_dedup_status(c, snapshot) for c in paired_candidates]
 
     if portfolio_id and portfolio_id != 'all':
@@ -884,6 +885,43 @@ def normalize_broker_activities(
         'candidates': ordered,
         'counts': counts,
     }
+
+
+def _dedupe_raw_candidates(candidates: list) -> list:
+    """Collapse duplicate broker records returned across overlapping date queries within one scan."""
+    deduped = []
+    seen_fingerprints = set()
+    trade_index_by_key = {}
+
+    for cand in candidates:
+        fp = cand['fingerprint']
+        order_no = str(cand.get('broker_order_no') or '').strip()
+        if cand.get('kind') in ('BUY', 'SELL') and order_no:
+            trade_key = (
+                str(cand['account_id']),
+                str(cand.get('market') or ''),
+                str(cand['event_date']),
+                str(cand['kind']),
+                order_no,
+            )
+            if trade_key in trade_index_by_key:
+                existing_idx = trade_index_by_key[trade_key]
+                existing = deduped[existing_idx]
+                if existing.get('fee_amount') is None and cand.get('fee_amount') is not None:
+                    deduped[existing_idx] = cand
+                    seen_fingerprints.add(fp)
+                continue
+            deduped.append(cand)
+            seen_fingerprints.add(fp)
+            trade_index_by_key[trade_key] = len(deduped) - 1
+            continue
+
+        if fp in seen_fingerprints:
+            continue
+        deduped.append(cand)
+        seen_fingerprints.add(fp)
+
+    return deduped
 
 
 def _pair_internal_transfers(candidates: list, portfolio_id: str | None = None) -> list:

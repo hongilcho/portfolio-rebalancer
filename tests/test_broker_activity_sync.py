@@ -451,3 +451,52 @@ def test_gold_execution_attaches_broker_confirmed_fee_and_vat_without_duplicatin
     assert gold_buy['fee_amount'] == 5489
     assert gold_buy['fee_detail'] == {'commission': 4990, 'vat': 499}
     assert gold_buy['krw_amount'] == 2496480
+
+
+def test_us_executions_deduplicates_identical_order_returned_across_kst_dates():
+    snapshot = {
+        'portfolios': [{'id': 'general', 'name': '일반투자', 'is_default': False}],
+        'accounts': [
+            {'id': 'acc_liq', 'portfolio_id': 'general', 'portfolio_name': '일반투자', 'account_no': '55566677788', 'account_alias': '유동성창고', 'account_type': '종합매매', 'deposit_krw': 20000, 'deposit_usd': 200, 'fee_schedule': {}},
+        ],
+        'assets': [
+            {'id': 'ast_sgov', 'portfolio_id': 'general', 'name': 'iShares SGOV', 'ticker': 'SGOV', 'market': 'US', 'allowed_accounts': ['acc_liq'], 'is_deposit': False},
+        ],
+        'trades': [],
+        'notices': [],
+        'flows': [],
+        'usd_events': [],
+        'usd_states': {
+            'acc_liq': {'account_id': 'acc_liq', 'usd_balance': 200, 'cost_krw': 276000, 'last_event_date': '2026-12-20'},
+        },
+        'trackings': {},
+        'dividend_cache': {},
+        'dismissals': [],
+        'exchange_rate': 1390.0,
+    }
+    identical_order = {
+        'orr_dt': '20261228',
+        'orr_no': 10002254,
+        'sby_dit_cd': '2',
+        'sby_dit_nm': '매수',
+        'iem_cd': 'SGOV',
+        'iem_nm': 'iShares SGOV',
+        'cns_qty': 1,
+        'cns_pr': 100.38,
+    }
+    payloads = {
+        'acc_liq': {
+            'us_executions': {
+                '2026-12-28': [dict(identical_order)],
+                '2026-12-29': [dict(identical_order)],
+            },
+        },
+    }
+    result = normalize_broker_activities(
+        snapshot, payloads, start_date='2026-12-29', end_date='2026-12-29', portfolio_id='all'
+    )
+    assert len(result['candidates']) == 1
+    assert result['counts']['unrecorded'] == 1
+    cand = result['candidates'][0]
+    assert cand['broker_order_no'] == '10002254'
+    assert cand['event_date'] == '2026-12-28'
