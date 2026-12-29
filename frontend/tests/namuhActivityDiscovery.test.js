@@ -167,3 +167,71 @@ test('NamuhActivityDiscovery renders accessible mobile-first search controls', (
   assert.match(html, /전체 포트폴리오 통합/);
   assert.match(html, /미반영 거래내역 탐색/);
 });
+
+test('gold BUY candidate carries broker-confirmed fee and projects exact remaining cash', () => {
+  const discovery = {
+    exchange_rate: 1390,
+    accounts: [
+      { id: 'acc_gold', portfolio_id: 'default', portfolio_name: '미래 성장포트', account_alias: '금현물계좌', account_type: '금현물', deposit_krw: 0, deposit_usd: 0, fee_schedule: {} },
+    ],
+    assets: [
+      { id: 'ast_gold', portfolio_id: 'default', name: 'KRX 금99.99_1kg', ticker: 'M04020000', market: 'KR', allowed_accounts: ['acc_gold'] },
+    ],
+    usd_states: {},
+  };
+  const goldDeposit = hydrateCandidate({
+    id: 'gd1',
+    fingerprint: 'd'.repeat(64),
+    portfolio_id: 'default',
+    portfolio_name: '미래 성장포트',
+    account_id: 'acc_gold',
+    account_alias: '금현물계좌',
+    event_date: '2026-12-28',
+    kind: 'DEPOSIT',
+    actionable: true,
+    status: 'UNRECORDED',
+    summary_label: '이체입금',
+    external: true,
+    krw_amount: 2520000,
+    default_selected: true,
+  });
+  const goldBuy = hydrateCandidate({
+    id: 'gb1',
+    fingerprint: 'e'.repeat(64),
+    portfolio_id: 'default',
+    portfolio_name: '미래 성장포트',
+    account_id: 'acc_gold',
+    account_alias: '금현물계좌',
+    event_date: '2026-12-28',
+    kind: 'BUY',
+    actionable: true,
+    status: 'UNRECORDED',
+    summary_label: '금현물 매수',
+    trade_currency: 'KRW',
+    unit_label: 'g',
+    asset_id: 'ast_gold',
+    asset_name: 'KRX 금99.99_1kg',
+    ticker: 'M04020000',
+    quantity: 16,
+    price: 156030,
+    krw_amount: 2496480,
+    fee_amount: 5489,
+    fee_detail: { commission: 4990, vat: 499 },
+    broker_order_no: '312484',
+    default_selected: true,
+  });
+
+  const apiRow = toNoticeApiRow(goldBuy, discovery);
+  assert.equal(apiRow.fee_amount, 5489);
+  assert.equal(apiRow.import_source, 'NAMUH_API');
+
+  const preview = previewSelectedCandidates([goldDeposit, goldBuy], discovery);
+  assert.deepEqual(preview.errors, []);
+  const goldProjected = preview.touchedAccounts.find((a) => a.account_id === 'acc_gold');
+  assert.equal(goldProjected.after_krw, 18031);
+
+  // Explicit fee shortfall must fail preview cleanly (matches backend trade_costs.apply)
+  const shortDeposit = { ...goldDeposit, krwAmount: 2500000 };
+  const shortPreview = previewSelectedCandidates([shortDeposit, goldBuy], discovery);
+  assert.ok(shortPreview.errors.length > 0);
+});

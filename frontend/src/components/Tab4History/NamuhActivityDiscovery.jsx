@@ -458,6 +458,14 @@ export default function NamuhActivityDiscovery({
                               {' '}({row.trade_currency === 'USD' ? formatUSD(row.quantity * row.price) : formatKRW(row.krwAmount)})
                             </span>
                           </div>
+                          {Number(row.fee_amount) > 0 && (
+                            <div className="namuh-card-sub">
+                              실제 수수료·세금 {row.trade_currency === 'USD' ? formatUSD(row.fee_amount) : formatKRW(row.fee_amount)}
+                              {row.trade_currency !== 'USD' && row.fee_detail?.commission > 0 && row.fee_detail?.vat > 0
+                                ? ` (수수료 ${formatKRW(row.fee_detail.commission)} + 부가세 ${formatKRW(row.fee_detail.vat)})`
+                                : ''}
+                            </div>
+                          )}
                           {row.broker_order_no && (
                             <div className="namuh-card-sub">주문번호 #{row.broker_order_no}</div>
                           )}

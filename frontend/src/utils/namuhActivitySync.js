@@ -322,7 +322,8 @@ function applyRowToBalances(row, balances, usdCosts, accountsById, assetsById, f
         state.lastDate = row.event_date;
       }
     } else {
-      if (row.kind === 'BUY' && cash.deposit_krw + 1e-6 < gross) {
+      const requiredKrw = gross + (explicitFee ? explicitFee.amount : 0);
+      if (row.kind === 'BUY' && cash.deposit_krw + 1e-6 < requiredKrw) {
         errors.push(`${acc?.account_alias}: 매수에 필요한 원화 예수금이 부족합니다. 입금·이체·매도 항목을 함께 선택했는지 확인해주세요.`);
       }
       cash.deposit_krw += (row.kind === 'SELL' ? 1 : -1) * gross;

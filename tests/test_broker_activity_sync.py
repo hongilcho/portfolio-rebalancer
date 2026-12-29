@@ -407,3 +407,47 @@ def test_discover_and_dismiss_http_routes_mask_accounts_and_persist_dismissals(m
     assert rest.status_code == 200
     res3 = client.post('/api/sync/namuh/discover', json={'portfolio_id': 'all', 'days': 1}, headers=headers).json()
     assert res3['counts']['unrecorded'] == 1
+
+
+def test_gold_execution_attaches_broker_confirmed_fee_and_vat_without_duplicating_cash_row():
+    snapshot = {
+        'portfolios': [{'id': 'default', 'name': '미래 성장포트', 'is_default': True}],
+        'accounts': [
+            {'id': 'acc_gold', 'portfolio_id': 'default', 'portfolio_name': '미래 성장포트', 'account_no': '33344455566', 'account_alias': '금현물계좌', 'account_type': '금현물', 'deposit_krw': 0, 'deposit_usd': 0, 'fee_schedule': {}},
+        ],
+        'assets': [
+            {'id': 'ast_gold', 'portfolio_id': 'default', 'name': 'KRX 금99.99_1kg', 'ticker': 'M04020000', 'market': 'KR', 'allowed_accounts': ['acc_gold'], 'is_deposit': False},
+        ],
+        'trades': [],
+        'notices': [],
+        'flows': [],
+        'usd_events': [],
+        'usd_states': {},
+        'trackings': {},
+        'dividend_cache': {},
+        'dismissals': [],
+        'exchange_rate': 1390.0,
+    }
+    payloads = {
+        'acc_gold': {
+            'total_transactions': [
+                {'trd_dt': '20261228', 'ral_trd_dt': '20261228', 'sps_cd_krl_anm': '이체입금', 'cur_cd': 'KRW', 'trd_amt': 2520000.0, 'trd_af_dca': 2520000.0, 'trd_orn_fee': 0.0, 'tax_sum': 0.0},
+                {'trd_dt': '20261228', 'ral_trd_dt': '20261228', 'sps_cd_krl_anm': '금현물매수', 'iem_cd': 'M04020000', 'cur_cd': 'KRW', 'trd_qty': 16.0, 'trd_uit_pr': 156030.0, 'trd_amt': 2496480.0, 'trd_orn_fee': 4990.0, 'tax_sum': 499.0, 'trd_af_dca': 18031.0},
+            ],
+            'gold_executions': {
+                '2026-12-28': [
+                    {'itg_orr_no': 312484, 'iem_cd': 'M04020000', 'iem_nm': '금 99.99_1Kg', 'sby_dit_cd_nm': '현금매수', 'tot_cns_qty': 16, 'cns_avg_uit_pr': 156030, 'cns_amt': 2496480},
+                ],
+            },
+        },
+    }
+    result = normalize_broker_activities(
+        snapshot, payloads, start_date='2026-12-28', end_date='2026-12-28', portfolio_id='default'
+    )
+    cands = result['candidates']
+    assert len(cands) == 2  # Exactly 1 DEPOSIT + 1 BUY (no duplicate settlement row!)
+    assert [c['kind'] for c in cands] == ['DEPOSIT', 'BUY']
+    gold_buy = cands[1]
+    assert gold_buy['fee_amount'] == 5489
+    assert gold_buy['fee_detail'] == {'commission': 4990, 'vat': 499}
+    assert gold_buy['krw_amount'] == 2496480

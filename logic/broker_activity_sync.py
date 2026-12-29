@@ -390,6 +390,29 @@ def normalize_broker_activities(
 
         # 2. KRX Gold Spot Order Executions (execution date = orr_dt)
         if acc_type == '금현물':
+            settled_gold_trades = []
+            for trow in (payload.get('total_transactions') or []):
+                sps_g = str(trow.get('sps_cd_krl_anm') or '').replace(' ', '')
+                if '금현물매수' not in sps_g and '금현물매도' not in sps_g:
+                    continue
+                g_day = _iso_date(trow.get('trd_dt') or trow.get('ral_trd_dt'))
+                g_qty = float(trow.get('trd_qty') or 0.0)
+                g_amt = float(trow.get('trd_amt') or 0.0)
+                commission_krw = int(round(max(0.0, float(trow.get('trd_orn_fee') or 0.0))))
+                vat_krw = int(round(max(0.0, float(trow.get('tax_sum') or 0.0))))
+                total_fee_krw = commission_krw + vat_krw
+                if g_day and g_qty > 0 and total_fee_krw > 0:
+                    settled_gold_trades.append({
+                        'event_date': g_day,
+                        'kind': 'SELL' if '매도' in sps_g else 'BUY',
+                        'qty': g_qty,
+                        'amt': g_amt,
+                        'commission_krw': commission_krw,
+                        'vat_krw': vat_krw,
+                        'total_fee_krw': total_fee_krw,
+                        'used': False,
+                    })
+
             for day_iso, rows in sorted((payload.get('gold_executions') or {}).items()):
                 if not (start_date <= day_iso <= end_date):
                     continue
@@ -412,6 +435,27 @@ def normalize_broker_activities(
                         price = cns_amt / qty
                     if price <= 0:
                         continue
+                    gross_amt = cns_amt if cns_amt > 0 else qty * price
+                    matched_gold_fee = next(
+                        (
+                            s for s in settled_gold_trades
+                            if not s['used']
+                            and s['event_date'] == day_iso
+                            and s['kind'] == kind
+                            and math.isclose(s['qty'], qty, abs_tol=1e-6)
+                            and abs(s['amt'] - gross_amt) <= 10.0
+                        ),
+                        None,
+                    )
+                    fee_amount = None
+                    fee_detail = None
+                    if matched_gold_fee:
+                        matched_gold_fee['used'] = True
+                        fee_amount = matched_gold_fee['total_fee_krw']
+                        fee_detail = {
+                            'commission': matched_gold_fee['commission_krw'],
+                            'vat': matched_gold_fee['vat_krw'],
+                        }
                     order_no = _clean_order_no(grow.get('itg_orr_no'))
                     asset, asset_issue = _match_asset(p_assets, aid, 'KR', ticker, item_nm)
                     fp = _sha256_hex(
@@ -446,8 +490,10 @@ def normalize_broker_activities(
                         'asset_issue': asset_issue,
                         'quantity': int(qty) if qty == int(qty) else qty,
                         'price': price,
-                        'krw_amount': round(cns_amt if cns_amt > 0 else qty * price),
+                        'krw_amount': round(gross_amt),
                         'usd_amount': 0.0,
+                        'fee_amount': fee_amount,
+                        'fee_detail': fee_detail,
                         'broker_order_no': order_no,
                         'import_source': 'NAMUH_API',
                         'warnings': warnings,
