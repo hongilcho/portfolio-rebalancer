@@ -500,3 +500,89 @@ def test_us_executions_deduplicates_identical_order_returned_across_kst_dates():
     cand = result['candidates'][0]
     assert cand['broker_order_no'] == '10002254'
     assert cand['event_date'] == '2026-12-28'
+
+
+def test_nh_balance_price_and_inquiry_auto_refresh_on_http_400_igw40043(monkeypatch):
+    def run_case(call_fn, success_body):
+        client = NamuhAPIClient()
+        client._min_call_interval = 0.0
+        client.access_token = 'tok_stale'
+        client.token_expiry = 9999999999.0
+        auth_headers = []
+        token_calls = []
+
+        def fake_post(url, headers=None, json=None, data=None, timeout=10, verify=False):
+            if url.endswith('/oauth2/token'):
+                token_calls.append(url)
+                return _FakeResponse(200, {'access_token': 'tok_fresh', 'expires_in': 86400})
+            auth = (headers or {}).get('Authorization')
+            auth_headers.append(auth)
+            if auth == 'Bearer tok_stale':
+                return _FakeResponse(400, {'rsp_cd': 'IGW40043', 'rsp_msg': '유효하지 않은 token 입니다.'})
+            return _FakeResponse(200, success_body)
+
+        monkeypatch.setattr('data.nh_api.requests.post', fake_post)
+        result = call_fn(client)
+        assert auth_headers == ['Bearer tok_stale', 'Bearer tok_fresh']
+        assert len(token_calls) == 1
+        assert client.access_token == 'tok_fresh'
+        return result
+
+    dom_data, dom_err = run_case(
+        lambda c: c.fetch_account_balance('205-01-987654'),
+        {'Output_0': {'nxt2_dd_dca': '12345'}, 'Output_1': []},
+    )
+    assert dom_err is None and dom_data['deposit_krw'] == 12345.0
+
+    gold_data, gold_err = run_case(
+        lambda c: c.fetch_gold_account_balance('205-03-987654'),
+        {'Output_0': {'nxt2_dd_dca': '18031'}, 'Output_1': []},
+    )
+    assert gold_err is None and gold_data['deposit_krw'] == 18031.0
+
+    ov_data, ov_err = run_case(
+        lambda c: c.fetch_overseas_account_balance('205-01-987654'),
+        {'Output_0': {'fc_dca': '39.22', 'fc_ny_stl_xcl_amt': '0'}, 'Output_1': []},
+    )
+    assert ov_err is None and ov_data['deposit_usd'] == 39.22
+
+    gold_price = run_case(
+        lambda c: c.fetch_gold_price('M04020000'),
+        {'Output_0': {'stck_prpr': '156030'}},
+    )
+    assert gold_price == 156030.0
+
+    accts, acct_err = run_case(
+        lambda c: c.fetch_account_list(),
+        {'Output_0': [{'acct_no': '20501987654', 'acct_type': '01'}]},
+    )
+    assert acct_err is None and len(accts) == 1
+
+
+def test_nh_rate_limit_429_does_not_refresh_token_and_logs_mask_account_no(monkeypatch, capsys):
+    client = NamuhAPIClient()
+    client._min_call_interval = 0.0
+    client.access_token = 'tok_current'
+    client.token_expiry = 9999999999.0
+    token_calls = []
+
+    def fake_post(url, headers=None, json=None, data=None, timeout=10, verify=False):
+        if url.endswith('/oauth2/token'):
+            token_calls.append(url)
+            return _FakeResponse(200, {'access_token': 'tok_should_not_fetch', 'expires_in': 86400})
+        return _FakeResponse(429, {'rsp_cd': 'IGW40043', 'rsp_msg': 'too many requests'})
+
+    monkeypatch.setattr('data.nh_api.requests.post', fake_post)
+    data, err = client.fetch_account_balance('205-01-987654')
+    assert data is None and err is not None
+    assert token_calls == []
+    assert client.access_token == 'tok_current'
+
+    out = capsys.readouterr().out
+    assert '987654' not in out
+    assert '205-01-987654' not in out
+    assert '205****654' in out
+
+    client.access_token = 'tok_newer'
+    client._invalidate_token('tok_old')
+    assert client.access_token == 'tok_newer'

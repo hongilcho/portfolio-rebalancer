@@ -38,6 +38,8 @@ class NamuhAPIClient:
         self._last_call_time = 0.0
         self._min_call_interval = 0.25  # NH API 429(거래건수 초과) 방지용 250ms 페이싱
 
+    _INVALID_TOKEN_CODES = frozenset({"IGW40043", "IGW40001"})
+
     def _throttle(self):
         """
         API 호출 간 최소 대기 시간(250ms)을 보장하여 초당 거래건수 초과(HTTP 429)를 원천 차단합니다.
@@ -48,6 +50,71 @@ class NamuhAPIClient:
             if elapsed < self._min_call_interval:
                 time.sleep(self._min_call_interval - elapsed)
             self._last_call_time = time.time()
+
+    @classmethod
+    def _is_invalid_token_response(cls, res, data=None) -> bool:
+        status = getattr(res, "status_code", None)
+        if status == 429:
+            return False
+        if status == 401:
+            return True
+        if status == 400:
+            payload = data
+            if payload is None:
+                try:
+                    payload = res.json()
+                except Exception:
+                    payload = {}
+            if isinstance(payload, dict):
+                rsp_cd = str(payload.get("rsp_cd") or "").strip().upper()
+                return rsp_cd in cls._INVALID_TOKEN_CODES
+        return False
+
+    def _invalidate_token(self, failed_token: str | None) -> None:
+        with self._lock:
+            if not failed_token or self.access_token == failed_token:
+                self.access_token = None
+                self.token_expiry = 0
+
+    def _post_with_token_retry(
+        self,
+        url: str,
+        body: dict,
+        *,
+        timeout: int = 5,
+        extra_headers: dict | None = None,
+    ):
+        token = self.get_access_token()
+        if not token:
+            return None, None, "토큰 발급 실패"
+
+        retried = False
+        while True:
+            headers = {
+                "content-type": "application/json;charset=utf-8",
+                "Authorization": f"Bearer {token}",
+            }
+            if extra_headers:
+                headers.update(extra_headers)
+
+            self._throttle()
+            res = requests.post(url, headers=headers, json=body, timeout=timeout, verify=False)
+            data = None
+            if res.status_code != 200:
+                try:
+                    data = res.json()
+                except Exception:
+                    data = {}
+
+            if not retried and self._is_invalid_token_response(res, data):
+                retried = True
+                self._invalidate_token(token)
+                token = self.get_access_token()
+                if not token:
+                    return None, None, "토큰 재발급 실패"
+                continue
+
+            return res, data, None
 
     def get_access_token(self) -> str | None:
         """
@@ -105,17 +172,7 @@ class NamuhAPIClient:
         Returns:
             float | None: 조회된 현재가(원화 또는 달러), 실패 시 None
         """
-        token = self.get_access_token()
-        if not token:
-            return None
-
-        headers = {
-            "content-type": "application/json;charset=utf-8",
-            "Authorization": f"Bearer {token}"
-        }
-        
         try:
-            self._throttle()
             if market == "KR":
                 url = f"{self.base_url}/krstock/quote/v1/currentPrice"
                 body = {
@@ -124,14 +181,16 @@ class NamuhAPIClient:
                         "iem_cd": ticker
                     }
                 }
-                res = requests.post(url, headers=headers, json=body, timeout=5, verify=False)
+                res, _err_data, token_err = self._post_with_token_retry(url, body, timeout=5)
+                if token_err or res is None:
+                    return None
                 if res.status_code != 200:
-                    print(f"Namuh API KR Price Fetch Error for {ticker}: {res.text}")
+                    print(f"Namuh API KR Price Fetch Error for {ticker}: {getattr(res, 'text', '')}")
                 res.raise_for_status()
                 data = res.json()
                 price_str = data.get("Output_0", {}).get("stck_prpr", 0)
                 return float(price_str)
-                
+
             else: # US
                 url = f"{self.base_url}/gbstock/quote/v1/current"
                 body = {
@@ -139,15 +198,17 @@ class NamuhAPIClient:
                         "iem_cd": ticker
                     }
                 }
-                res = requests.post(url, headers=headers, json=body, timeout=5, verify=False)
+                res, _err_data, token_err = self._post_with_token_retry(url, body, timeout=5)
+                if token_err or res is None:
+                    return None
                 if res.status_code != 200:
-                    print(f"Namuh API US Price Fetch Error for {ticker}: {res.text}")
+                    print(f"Namuh API US Price Fetch Error for {ticker}: {getattr(res, 'text', '')}")
                 res.raise_for_status()
                 data = res.json()
                 out_0 = data.get("Output_0", {})
                 trdprc = float(out_0.get("trdprc", 0))
                 return trdprc if trdprc > 0 else None
-                
+
         except Exception as e:
             print(f"Namuh API Price Fetch Error for {ticker}: {e}")
             return None
@@ -162,29 +223,22 @@ class NamuhAPIClient:
         Returns:
             float | None: 1g당 현재가(원화), 실패 시 None
         """
-        token = self.get_access_token()
-        if not token:
-            return None
-            
         url = f"{self.base_url}/krgold/quote/v1/goldCurrent"
-        headers = {
-            "content-type": "application/json;charset=utf-8",
-            "Authorization": f"Bearer {token}"
-        }
         body = {
             "Input_0": {
                 "iem_cd": ticker
             }
         }
-        
+
         try:
-            self._throttle()
-            res = requests.post(url, headers=headers, json=body, timeout=5, verify=False)
+            res, _err_data, token_err = self._post_with_token_retry(url, body, timeout=5)
+            if token_err or res is None:
+                return None
             if res.status_code != 200:
-                print(f"Namuh API Gold Price Fetch Error for {ticker}: {res.text}")
+                print(f"Namuh API Gold Price Fetch Error for {ticker}: {getattr(res, 'text', '')}")
             res.raise_for_status()
             data = res.json()
-            
+
             price_str = data.get("Output_0", {}).get("stck_prpr", 0)
             return float(price_str)
         except Exception as e:
@@ -201,32 +255,28 @@ class NamuhAPIClient:
         Returns:
             Tuple[dict | None, str | None]: (예수금 및 보유현황 딕셔너리, 에러메시지)
         """
-        token = self.get_access_token()
-        if not token:
-            return None, "토큰 발급 실패"
-            
         url = f"{self.base_url}/krgold/inquiry/v1/goldDepositAndBalance"
-        headers = {
-            "content-type": "application/json;charset=utf-8",
-            "Authorization": f"Bearer {token}"
-        }
         body = {
             "Input_0": {
                 "act_no": str(account_no).replace("-", "")
             }
         }
-        
+        masked = self._mask_account_no(account_no)
+        res = None
+
         try:
-            res = requests.post(url, headers=headers, json=body, timeout=5, verify=False)
+            res, _err_data, token_err = self._post_with_token_retry(url, body, timeout=5)
+            if token_err or res is None:
+                return None, token_err or "토큰 발급 실패"
             if res.status_code != 200:
-                print(f"Namuh API Gold Account Balance Fetch Error for {account_no}: {res.text}")
+                print(f"Namuh API Gold Account Balance Fetch Error for {masked}: {getattr(res, 'text', '')}")
             res.raise_for_status()
             data = res.json()
-            
+
             # 예수금 (D+2 추정예수금 nxt2_dd_dca 우선 반영)
             out_0 = data.get("Output_0", {})
             deposit = float(out_0.get("nxt2_dd_dca") if out_0.get("nxt2_dd_dca") is not None else out_0.get("dca", 0))
-            
+
             # 금 잔고
             out_1 = data.get("Output_1", [])
             holdings = []
@@ -241,17 +291,17 @@ class NamuhAPIClient:
                         "avg_price": float(item.get("phs_pr", 0)),
                         "current_price": float(item.get("now_pr", 0))
                     })
-                    
+
             return {
                 "deposit_krw": deposit,
                 "holdings": holdings
             }, None
-            
+
         except Exception as e:
             err_msg = str(e)
-            if 'res' in locals() and res.status_code != 200:
-                err_msg = res.text
-            print(f"Namuh API Gold Account Balance Fetch Error for {account_no}: {err_msg}")
+            if res is not None and res.status_code != 200:
+                err_msg = getattr(res, "text", err_msg)
+            print(f"Namuh API Gold Account Balance Fetch Error for {masked}: {err_msg}")
             return None, err_msg
 
     def fetch_exchange_rate(self, currency="USD"):
@@ -270,15 +320,7 @@ class NamuhAPIClient:
         Returns:
             Tuple[dict | None, str | None]: (원화예수금 및 보유종목 리스트, 에러메시지)
         """
-        token = self.get_access_token()
-        if not token:
-            return None, "토큰 발급 실패"
-            
         url = f"{self.base_url}/krstock/inquiry/v1/balance"
-        headers = {
-            "content-type": "application/json;charset=utf-8",
-            "Authorization": f"Bearer {token}"
-        }
         body = {
             "Input_0": {
                 "act_no": str(account_no).replace("-", ""),
@@ -288,18 +330,22 @@ class NamuhAPIClient:
                 "qut_dit_cd": "UNT" # 통합시세
             }
         }
-        
+        masked = self._mask_account_no(account_no)
+        res = None
+
         try:
-            res = requests.post(url, headers=headers, json=body, timeout=5, verify=False)
+            res, _err_data, token_err = self._post_with_token_retry(url, body, timeout=5)
+            if token_err or res is None:
+                return None, token_err or "토큰 발급 실패"
             if res.status_code != 200:
-                print(f"Namuh API Account Balance Fetch Error for {account_no}: {res.text}")
+                print(f"Namuh API Account Balance Fetch Error for {masked}: {getattr(res, 'text', '')}")
             res.raise_for_status()
             data = res.json()
-            
+
             # 예수금 (D+2 추정예수금 nxt2_dd_dca 우선 반영)
             out_0 = data.get("Output_0", {})
             deposit = float(out_0.get("nxt2_dd_dca") if out_0.get("nxt2_dd_dca") is not None else out_0.get("dca", 0))
-            
+
             # 주식 잔고 및 CMA 오토스윕(발행어음/RP) 현금성 자산 처리
             out_1 = data.get("Output_1", [])
             holdings = []
@@ -307,7 +353,7 @@ class NamuhAPIClient:
             for item in out_1:
                 ticker = item.get("iem_cd", "")
                 name = item.get("iem_nm", "")
-                
+
                 # CMA 발행어음/RP 등 야간 자동스윕 현금성 자산 감지 (예: NHKRCMA030, "CMA 어음", "CMA RP")
                 if ticker.startswith("NHKRCMA") or ticker.startswith("RP") or "CMA" in name:
                     # 평가금액(eal_amt) 또는 잔고수량(rsdl_qty)을 현금 예수금으로 합산
@@ -325,16 +371,16 @@ class NamuhAPIClient:
                         "avg_price": float(item.get("phs_pr", 0)),
                         "current_price": float(item.get("now_pr", 0))
                     })
-                    
+
             deposit += cma_sweep_cash
-            
+
             # Fallback: 일반 주식 보유가 없는 경우 인출가능금액(drn_pbl_amt)을 최소 보장
             # (야간 오토스윕 시점 차이 등으로 인한 CMA/수시입출금 잔액 증발 방지)
             if not holdings:
                 drn_pbl = float(out_0.get("drn_pbl_amt", 0.0))
                 if drn_pbl > deposit:
                     deposit = drn_pbl
-                    
+
             return {
                 "deposit_krw": deposit,
                 "holdings": holdings,
@@ -342,12 +388,12 @@ class NamuhAPIClient:
                 "cma_evidence": self._cma_evidence(data),
                 "cma_diagnostics": self._cma_diagnostics(data)
             }, None
-            
+
         except Exception as e:
             err_msg = str(e)
-            if 'res' in locals() and res.status_code != 200:
-                err_msg = res.text
-            print(f"Namuh API Account Balance Fetch Error for {account_no}: {err_msg}")
+            if res is not None and res.status_code != 200:
+                err_msg = getattr(res, "text", err_msg)
+            print(f"Namuh API Account Balance Fetch Error for {masked}: {err_msg}")
             return None, err_msg
 
     @staticmethod
@@ -371,15 +417,7 @@ class NamuhAPIClient:
         Returns:
             Tuple[dict | None, str | None]: (원화/외화 예수금 및 보유종목 리스트, 에러메시지)
         """
-        token = self.get_access_token()
-        if not token:
-            return None, "토큰 발급 실패"
-            
         url = f"{self.base_url}/gbstock/inquiry/v1/balance"
-        headers = {
-            "content-type": "application/json;charset=utf-8",
-            "Authorization": f"Bearer {token}"
-        }
         body = {
             "Input_0": {
                 "act_no": str(account_no).replace("-", ""),
@@ -389,19 +427,23 @@ class NamuhAPIClient:
                 "xns_dit_cd": "0"
             }
         }
-        
+        masked = self._mask_account_no(account_no)
+        res = None
+
         try:
-            res = requests.post(url, headers=headers, json=body, timeout=5, verify=False)
+            res, _err_data, token_err = self._post_with_token_retry(url, body, timeout=5)
+            if token_err or res is None:
+                return None, token_err or "토큰 발급 실패"
             if res.status_code != 200:
-                print(f"Namuh API Overseas Balance Error for {account_no}: {res.text}")
+                print(f"Namuh API Overseas Balance Error for {masked}: {getattr(res, 'text', '')}")
             res.raise_for_status()
             data = res.json()
-            
+
             # 예수금 (외화 예수금 fc_dca + 미결제정산금액 fc_ny_stl_xcl_amt로 체결기준 반영)
             # 주의: Output_0의 krw_dca는 별도 원화가 아니라 외화예수금(fc_dca)의 환율 환산 평가액이므로 원화예수금으로 취급하지 않음
             out_0 = data.get("Output_0", {})
             deposit_usd = float(out_0.get("fc_dca", 0)) + float(out_0.get("fc_ny_stl_xcl_amt", 0))
-            
+
             # 해외주식 잔고 (체결기준 cns_bse_bnc_qty, 원화/외화 평단가 및 매입환율)
             out_1 = data.get("Output_1", [])
             holdings = []
@@ -419,17 +461,17 @@ class NamuhAPIClient:
                         "buy_fx_rate": float(item.get("phs_xcg_rt", 0)),
                         "currency": item.get("cur_cd", "USD")
                     })
-                    
+
             return {
                 "deposit_usd": deposit_usd,
                 "holdings": holdings
             }, None
-            
+
         except Exception as e:
             err_msg = str(e)
-            if 'res' in locals() and res.status_code != 200:
-                err_msg = res.text
-            print(f"Namuh API Overseas Balance Error for {account_no}: {err_msg}")
+            if res is not None and res.status_code != 200:
+                err_msg = getattr(res, "text", err_msg)
+            print(f"Namuh API Overseas Balance Error for {masked}: {err_msg}")
             return None, err_msg
             
     def fetch_full_account_balance(self, account_no: str):
@@ -517,20 +559,18 @@ class NamuhAPIClient:
             except Exception as exc:
                 return None, f"네트워크 오류: {exc}"
 
-            if res.status_code == 401 and not retried_auth:
-                retried_auth = True
-                with self._lock:
-                    self.access_token = None
-                    self.token_expiry = 0
-                token = self.get_access_token()
-                if not token:
-                    return None, "토큰 재발급 실패"
-                continue
-
             try:
                 data = res.json()
             except Exception:
                 data = {}
+
+            if not retried_auth and self._is_invalid_token_response(res, data):
+                retried_auth = True
+                self._invalidate_token(token)
+                token = self.get_access_token()
+                if not token:
+                    return None, "토큰 재발급 실패"
+                continue
 
             last_rsp_cd = str(data.get("rsp_cd") or "")
             last_rsp_msg = str(data.get("rsp_msg") or "").strip()
