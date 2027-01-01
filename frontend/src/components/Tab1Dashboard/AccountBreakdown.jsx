@@ -138,7 +138,9 @@ export default function AccountBreakdown({
                     {acc.annual_limit > 0 && (
                       <div className="progress-bar-container">
                         <div className="progress-bar-label">
-                          <span>연간 납입한도 ({formatKRW(acc.annual_limit)} 중 약 {annualPct.toFixed(1)}% 소진)</span>
+                          <span>
+                            {acc.limit_year ? `${acc.limit_year}년 ` : ''}연간 납입한도 ({formatKRW(acc.annual_limit)} 중 {acc.current_year_deposit != null ? `${formatKRW(acc.current_year_deposit)} · ` : ''}약 {annualPct.toFixed(1)}% 소진)
+                          </span>
                           <strong>{annualPct.toFixed(1)}%</strong>
                         </div>
                         <div className="progress-track">
@@ -156,7 +158,9 @@ export default function AccountBreakdown({
                   {acc.tax_limit > 0 && (
                     <div className="progress-bar-container">
                       <div className="progress-bar-label">
-                        <span>세액공제 한도 ({formatKRW(acc.tax_limit)} 중 약 {taxPct.toFixed(1)}% 소진)</span>
+                        <span>
+                          {acc.limit_year ? `${acc.limit_year}년 ` : ''}세액공제 한도 ({formatKRW(acc.tax_limit)} 중 {acc.current_year_deposit != null ? `${formatKRW(acc.current_year_deposit)} · ` : ''}약 {taxPct.toFixed(1)}% 소진)
+                        </span>
                         <strong>{taxPct.toFixed(1)}%</strong>
                       </div>
                       <div className="progress-track">

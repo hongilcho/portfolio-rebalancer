@@ -65,6 +65,50 @@ test('[P0-2] tax-advantaged limits aggregate ISA, pension, and IRP progress accu
   assert.ok(Math.abs(summary.overallPct - (17500000 / 29000000) * 100) < 0.01);
 });
 
+test('[P0-2] tax-advantaged limits prefer current_year_deposit over cumulative principal_val after year rollover', () => {
+  const summary = summarizeTaxAdvantagedLimits([
+    {
+      id: '1',
+      account_type: 'ISA',
+      account_alias: '중개형 ISA',
+      principal_val: 20000000,
+      current_year_deposit: 0,
+      annual_limit: 20000000,
+      annual_limit_pct: 0,
+      is_limit_exhausted: false,
+      limit_year: 2027,
+    },
+    {
+      id: '2',
+      account_type: '연금저축계좌',
+      account_alias: '연금저축',
+      principal_val: 6000000,
+      current_year_deposit: 0,
+      annual_limit: 15000000,
+      annual_limit_pct: 0,
+      is_limit_exhausted: false,
+      limit_year: 2027,
+    },
+    {
+      id: '3',
+      account_type: 'IRP',
+      account_alias: 'IRP',
+      principal_val: 3000000,
+      current_year_deposit: 0,
+      annual_limit: 3000000,
+      annual_limit_pct: 0,
+      is_limit_exhausted: false,
+      limit_year: 2027,
+    },
+  ]);
+  assert.equal(summary.totalPrincipalKrw, 29000000);
+  assert.equal(summary.totalDepositedTaxKrw, 0);
+  assert.equal(summary.totalCappedPaidKrw, 0);
+  assert.equal(summary.overallPct, 0);
+  assert.equal(summary.remainingTotalKrw, 38000000);
+  assert.equal(summary.items.every((item) => item.exhausted === false), true);
+});
+
 test('[P0-2] priority buy target finds most negative diff_krw group and buyable core tickers', () => {
   const priority = resolvePriorityBuyTarget({
     allocation: {

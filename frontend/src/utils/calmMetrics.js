@@ -109,11 +109,16 @@ export function summarizeTaxAdvantagedLimits(accounts = []) {
 
   for (const acc of list) {
     if (!acc || acc.account_type === '정기예금') continue;
-    const deposited = Math.max(
+    const principal = Math.max(
       0,
       Number(acc.principal_val ?? acc.tax_limits?.current_year_deposit_krw ?? 0) || 0
     );
-    totalPrincipalKrw += deposited;
+    totalPrincipalKrw += principal;
+
+    const deposited = Math.max(
+      0,
+      Number(acc.current_year_deposit ?? acc.tax_limits?.current_year_deposit_krw ?? acc.principal_val ?? 0) || 0
+    );
 
     const kindMeta = normalizeTaxAccountKind(acc.account_type);
     const annualLimit = Math.max(0, Number(acc.annual_limit ?? acc.tax_limits?.annual_limit_krw ?? 0) || 0);

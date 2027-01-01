@@ -193,10 +193,27 @@ def _summarize_accounts_and_limits(accounts_data: list[dict]) -> list[dict]:
     for acc in accounts_data or []:
         annual_limit = float(acc.get("annual_limit") or 0.0)
         tax_limit = float(acc.get("tax_limit") or 0.0)
-        deposited = float(acc.get("principal_val") if acc.get("principal_val") is not None else (acc.get("current_year_deposit") or 0.0))
+        deposited = float(
+            acc.get("current_year_deposit")
+            if acc.get("current_year_deposit") is not None
+            else (acc.get("principal_val") or 0.0)
+        )
         exhausted = bool(acc.get("is_limit_exhausted"))
         annual_rem = 0.0 if exhausted else max(0.0, annual_limit - deposited) if annual_limit > 0 else None
         tax_rem = 0.0 if exhausted else max(0.0, tax_limit - deposited) if tax_limit > 0 else None
+
+        tax_limits = {
+            "annual_limit_krw": round(annual_limit),
+            "tax_deduction_limit_krw": round(tax_limit),
+            "current_year_deposit_krw": round(deposited),
+            "annual_limit_pct": round(float(acc.get("annual_limit_pct") or 0.0) * 100, 2) if annual_limit > 0 else None,
+            "tax_limit_pct": round(float(acc.get("tax_limit_pct") or 0.0) * 100, 2) if tax_limit > 0 else None,
+            "annual_remaining_krw": round(annual_rem) if annual_rem is not None else None,
+            "tax_remaining_krw": round(tax_rem) if tax_rem is not None else None,
+            "is_limit_exhausted": exhausted,
+        }
+        if acc.get("limit_year") is not None:
+            tax_limits["limit_year"] = int(acc["limit_year"])
 
         item = {
             "account_id": str(acc.get("id") or acc.get("account_id") or ""),
@@ -211,16 +228,7 @@ def _summarize_accounts_and_limits(accounts_data: list[dict]) -> list[dict]:
             "profit_pct": round(float(acc.get("total_profit_pct") if acc.get("total_profit_pct") is not None else (acc.get("profit_pct") or 0.0)), 2),
             "dividend_profit_krw": round(float(acc.get("dividend_profit_krw") or 0.0)),
             "risk_asset_pct": round(float(acc.get("risk_pct") or 0.0), 2),
-            "tax_limits": {
-                "annual_limit_krw": round(annual_limit),
-                "tax_deduction_limit_krw": round(tax_limit),
-                "current_year_deposit_krw": round(deposited),
-                "annual_limit_pct": round(float(acc.get("annual_limit_pct") or 0.0) * 100, 2) if annual_limit > 0 else None,
-                "tax_limit_pct": round(float(acc.get("tax_limit_pct") or 0.0) * 100, 2) if tax_limit > 0 else None,
-                "annual_remaining_krw": round(annual_rem) if annual_rem is not None else None,
-                "tax_remaining_krw": round(tax_rem) if tax_rem is not None else None,
-                "is_limit_exhausted": exhausted,
-            },
+            "tax_limits": tax_limits,
         }
         if acc.get("account_type") == "CMA" and acc.get("cma_interest_krw") is not None:
             item["cma_interest_krw"] = round(float(acc.get("cma_interest_krw") or 0.0))

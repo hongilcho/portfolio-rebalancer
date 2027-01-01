@@ -2,7 +2,9 @@
 import json
 from typing import Dict, Any
 from data.normalization import sanitize_account_names, _normalize_asset
+from data.repositories.accounts import YEARLY_DEPOSITS_SUBQUERY
 from data.repository_context import RepositoryContext
+from logic.account_limits import normalize_account_year_fields
 from logic.crypto_numbers import precise_holding
 from data.repositories.dividend_receipts import HOLDING_RECEIPTS_SQL, normalize as normalize_receipts
 
@@ -54,8 +56,13 @@ def get_rebalance_batch_data(db: RepositoryContext, portfolio_id: str) -> Dict[s
     SELECT json_build_object(
         'allocation_policy', (SELECT allocation_policy FROM portfolios WHERE id=%s),
         'accounts', COALESCE((
-            SELECT json_agg(acc ORDER BY acc.account_alias ASC)
-            FROM accounts acc WHERE acc.portfolio_id = %s
+            SELECT json_agg(acc_row ORDER BY acc_row.account_alias ASC)
+            FROM (
+                SELECT acc.*, COALESCE(yd.ledger_year_deposit_krw, 0.0) AS ledger_year_deposit_krw
+                FROM accounts acc
+                LEFT JOIN (__YEARLY_DEPOSITS__) yd ON yd.account_id = acc.id
+                WHERE acc.portfolio_id = %s
+            ) acc_row
         ), '[]'::json),
         'assets', COALESCE((
             SELECT json_agg(ast ORDER BY ast.name ASC)
@@ -76,10 +83,14 @@ def get_rebalance_batch_data(db: RepositoryContext, portfolio_id: str) -> Dict[s
     conn = db.connect()
     try:
         cursor = conn.cursor()
-        cursor.execute(sql, (portfolio_id, portfolio_id, portfolio_id, portfolio_id))
+        cursor.execute(
+            sql.replace('__YEARLY_DEPOSITS__', YEARLY_DEPOSITS_SUBQUERY),
+            (portfolio_id, portfolio_id, portfolio_id, portfolio_id),
+        )
         raw = cursor.fetchone()[0]
     finally:
         conn.close()
+    raw['accounts'] = [normalize_account_year_fields(a) for a in raw.get('accounts', [])]
     raw['assets'] = [_normalize_asset(r) for r in raw['assets']]
     # Preserve the previous account-by-account aggregation order.
     by_account = {}
@@ -98,7 +109,9 @@ def get_overview_batch_data(db: RepositoryContext, portfolio_id: str = None, *, 
     """
     sql = """
     WITH scoped_accounts AS (
-        SELECT * FROM __ACCOUNT_SOURCE__ acc
+        SELECT acc.*, COALESCE(yd.ledger_year_deposit_krw, 0.0) AS ledger_year_deposit_krw
+        FROM __ACCOUNT_SOURCE__ acc
+        LEFT JOIN (__YEARLY_DEPOSITS__) yd ON yd.account_id = acc.id
         WHERE %(portfolio_id)s::text IS NULL OR acc.portfolio_id = %(portfolio_id)s
     ), scoped_assets AS (
         SELECT * FROM assets WHERE %(portfolio_id)s::text IS NULL OR portfolio_id = %(portfolio_id)s
@@ -151,7 +164,11 @@ def get_overview_batch_data(db: RepositoryContext, portfolio_id: str = None, *, 
     conn = db.connect()
     cursor = conn.cursor()
     try:
-        sql = sql.replace('__ACCOUNT_SOURCE__', _overview_account_source(cursor, cma_support)).replace('__DIVIDEND_RECEIPTS__', HOLDING_RECEIPTS_SQL)
+        sql = (
+            sql.replace('__ACCOUNT_SOURCE__', _overview_account_source(cursor, cma_support))
+            .replace('__YEARLY_DEPOSITS__', YEARLY_DEPOSITS_SUBQUERY)
+            .replace('__DIVIDEND_RECEIPTS__', HOLDING_RECEIPTS_SQL)
+        )
         cursor.execute(sql, {"portfolio_id": None if portfolio_id is None else str(portfolio_id)})
         row = cursor.fetchone()
         raw = row[0] if row else {}
@@ -180,6 +197,7 @@ def get_overview_batch_data(db: RepositoryContext, portfolio_id: str = None, *, 
         r['include_in_rebalance'] = bool(r.get('include_in_rebalance', True) if r.get('include_in_rebalance') is not None else True)
         r['is_dividend_cost_deduct'] = bool(r.get('is_dividend_cost_deduct', False))
         processed_assets.append(r)
+    raw['accounts'] = [normalize_account_year_fields(a) for a in raw.get('accounts', [])]
     raw['holdings'] = [normalize_receipts(h) for h in raw.get('holdings',[])]
     raw['assets'] = processed_assets
     raw['crypto_holdings'] = [precise_holding(h) for h in raw.get('crypto_holdings',[])]

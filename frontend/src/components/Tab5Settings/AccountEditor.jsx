@@ -91,20 +91,30 @@ export default function AccountEditor({
               </div>
 
               {!accForm.is_unlimited && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <KoreanNumberInput
-                    label="연간 납입 한도"
-                    value={accForm.annual_limit}
-                    onChange={(val) => setAccForm({ ...accForm, annual_limit: val })}
-                    step={1000000}
-                  />
-                  <KoreanNumberInput
-                    label="세액공제 한도"
-                    value={accForm.tax_limit}
-                    onChange={(val) => setAccForm({ ...accForm, tax_limit: val })}
-                    step={1000000}
-                  />
-                </div>
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                    <KoreanNumberInput
+                      label="연간 납입 한도"
+                      value={accForm.annual_limit}
+                      onChange={(val) => setAccForm({ ...accForm, annual_limit: val })}
+                      step={1000000}
+                    />
+                    <KoreanNumberInput
+                      label="세액공제 한도"
+                      value={accForm.tax_limit}
+                      onChange={(val) => setAccForm({ ...accForm, tax_limit: val })}
+                      step={1000000}
+                    />
+                  </div>
+                  <div style={{ marginTop: '12px' }}>
+                    <KoreanNumberInput
+                      label="올해 수동 납입 보정액 (자동 집계 외)"
+                      value={accForm.current_year_deposit ?? 0}
+                      onChange={(val) => setAccForm({ ...accForm, current_year_deposit: val })}
+                      step={100000}
+                    />
+                  </div>
+                </>
               )}
 
               <AccountFees value={accForm.fee_schedule} onChange={fee_schedule=>setAccForm({...accForm,fee_schedule})}/>

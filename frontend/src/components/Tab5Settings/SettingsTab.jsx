@@ -36,6 +36,7 @@ export default function SettingsTab({
     deposit_usd: 0,
     annual_limit: 20000000,
     tax_limit: 0,
+    current_year_deposit: 0,
     is_unlimited: false,
     priority: 4,
     limit_preference: 'ANNUAL',
@@ -89,6 +90,7 @@ export default function SettingsTab({
         fee_schedule: accForm.fee_schedule || {},
         annual_limit: accForm.is_unlimited ? 0 : Number(accForm.annual_limit),
         tax_limit: accForm.is_unlimited ? 0 : Number(accForm.tax_limit),
+        current_year_deposit: accForm.is_unlimited ? 0 : Number(accForm.current_year_deposit || 0),
         priority: Number(accForm.priority),
         limit_preference: accForm.limit_preference,
         notes: accForm.notes || '',
@@ -118,6 +120,7 @@ export default function SettingsTab({
         fee_schedule: accForm.fee_schedule || {},
         annual_limit: accForm.is_unlimited ? 0 : Number(accForm.annual_limit),
         tax_limit: accForm.is_unlimited ? 0 : Number(accForm.tax_limit),
+        current_year_deposit: accForm.is_unlimited ? 0 : Number(accForm.current_year_deposit || 0),
         priority: Number(accForm.priority),
         limit_preference: accForm.limit_preference,
         notes: accForm.notes || ''

@@ -46,7 +46,7 @@ class UpdateAccountRequest(BaseModel):
     notes: Optional[str] = ""
     priority: int = 99
     limit_preference: str = "ANNUAL"
-    current_year_deposit: float = 0.0
+    current_year_deposit: Optional[float] = None
     fee_schedule: Optional[dict] = None
 
 class UpdatePrioritiesRequest(BaseModel):

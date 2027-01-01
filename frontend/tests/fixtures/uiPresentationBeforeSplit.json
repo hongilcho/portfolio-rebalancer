@@ -19,7 +19,8 @@
     "nh_dividend_receipts": "2026-11-03: adds dividend support to NH help text and the cash-history filter label. Only two history snapshots change; dividend parsing, confirmation, actual net and cash-only fallback are independently tested in nhDividends and nhNoticeControls. Other snapshots retain their prior hashes.",
     "cma_balance_review": "2026-11-05: intentional CMA balance comparison and correction handoff. Only the two history loading-shell hashes change; all other presentation snapshots retained. Dedicated CMA state, posting gates and synthetic browser flows verified separately; user review confirmed 2026-11-05.",
     "foreign_dividends": "2026-11-06: intentional support-help sentence includes USD cash dividends. Only two history markup hashes change; currency controls, moving-average preview and actual/tax/duplicate behavior have dedicated tests. User review pending; other screen hashes retained.",
-    "namuh_activity_sync": "2026-12-27: adds mobile-first Namuh unrecorded activity discovery panel at the top of tab 5 history input while preserving default NH paste method and all existing forms. Only history/empty and history/filled-forms hashes change; all 15 dashboard, settings, overview, and crypto snapshots remain identical."
+    "namuh_activity_sync": "2026-12-27: adds mobile-first Namuh unrecorded activity discovery panel at the top of tab 5 history input while preserving default NH paste method and all existing forms. Only history/empty and history/filled-forms hashes change; all 15 dashboard, settings, overview, and crypto snapshots remain identical.",
+    "annual_limit_rollover_2027": "2027-01-01: adds optional current-year manual deposit adjustment input inside the non-unlimited account modal. Only settings/new-account and settings/edit-account hashes change; all other 15 snapshots remain identical."
   },
   "sha256": {
     "dashboard/KRW": "4526d0aad14d81e84f33b6fde734913d01a88a56a5996984b343ff531ad24065",
@@ -28,8 +29,8 @@
     "dashboard/collapsed": "4526d0aad14d81e84f33b6fde734913d01a88a56a5996984b343ff531ad24065",
     "dashboard/no-data": "48af2e6aa349ca6c381ecddfcad6c35b5d15f3454a88d4aff9f6ca2e85492e7b",
     "settings/tables": "b235b1d54cc9f0e70027e7e599fc76f2522c4558c2f1933a15c63300da9a9c9b",
-    "settings/new-account": "0c846e9c82a3a7d0338fdcfdb2c6d70ea63532da5db9fe41c8933b357c78b786",
-    "settings/edit-account": "50372c541f73d242a5c22f43b8ffc1c631afe22e1d5357a240526fdd183fa911",
+    "settings/new-account": "0461e8b41ab1ed370cb5f0abd4239ed5649e71ce8e0742a8aabed85a40c3bd99",
+    "settings/edit-account": "675d79fe931ca866ffe3ab71e15168f6d16a29b35834e56cb537df6fedc8f1e2",
     "settings/new-US-asset": "cd33edb1f4eb41667dddb49789064e880643c0d959bfbb5b3f8170ad3a412e84",
     "settings/edit-deposit": "bab4e8d4b9825adffea6eb5b99d9615df29eaa96b26f62603185c66c4b06864d",
     "history/empty": "5ec5372939478d4aea248f0ba1cbf6155a338019e6677422080285ac31bdab04",

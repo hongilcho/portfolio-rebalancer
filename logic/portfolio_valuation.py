@@ -6,6 +6,7 @@ price fallbacks and cash-excluded dividend-inclusive returns at their boundaries
 from dataclasses import dataclass
 from typing import Any, Dict, List, Tuple
 
+from logic.account_limits import resolve_account_limit_usage
 from logic.holding_valuation import calculate_holding_valuation, dividend_profits
 
 
@@ -75,10 +76,12 @@ def calculate_portfolio_summary(accounts, assets, inputs, adjustments, price_map
         annual_limit = float(acc.get("annual_limit", 0.0))
         tax_limit = float(acc.get("tax_limit", 0.0))
         principal_val = stock_buy_total + dep_krw + dep_usd_krw
-        is_limit_exhausted = bool(acc.get("is_limit_exhausted", False))
+        limit_usage = resolve_account_limit_usage(acc, principal_val)
+        limit_used_krw = limit_usage["used_deposit_krw"]
+        is_limit_exhausted = limit_usage["is_limit_exhausted"]
 
-        raw_annual_pct = min(1.0, principal_val / annual_limit) if annual_limit > 0 else 0.0
-        raw_tax_pct = min(1.0, principal_val / tax_limit) if tax_limit > 0 else 0.0
+        raw_annual_pct = min(1.0, limit_used_krw / annual_limit) if annual_limit > 0 else 0.0
+        raw_tax_pct = min(1.0, limit_used_krw / tax_limit) if tax_limit > 0 else 0.0
 
         annual_limit_pct = 1.0 if is_limit_exhausted else raw_annual_pct
         tax_limit_pct = 1.0 if is_limit_exhausted else raw_tax_pct
@@ -128,6 +131,11 @@ def calculate_portfolio_summary(accounts, assets, inputs, adjustments, price_map
         })
         if acc_type == 'CMA':
             account_summaries[-1]['cma_interest_krw'] = cma_interest_krw
+        if limit_usage["year_aware"]:
+            account_summaries[-1]["current_year_deposit"] = limit_used_krw
+            account_summaries[-1]["manual_year_deposit_krw"] = limit_usage["manual_year_deposit_krw"]
+            account_summaries[-1]["ledger_year_deposit_krw"] = limit_usage["ledger_year_deposit_krw"]
+            account_summaries[-1]["limit_year"] = limit_usage["limit_year"]
 
     portfolio_assets = aggregate_positions(accounts, assets, inputs, adjustments, price_map, usd_krw)
     total_krw_cash = sum(float(a['deposit_krw']) for a in accounts)

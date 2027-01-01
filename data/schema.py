@@ -283,12 +283,8 @@ def _do_init_db_schema(db: RepositoryContext, conn, cursor):
         )
     ''')
     
-    # 누적 납입금액 초기화
-    current_year = datetime.now().year
-    cursor.execute("SELECT id, last_updated_year FROM accounts")
-    for row in cursor.fetchall():
-        if row[1] and row[1] < current_year:
-            cursor.execute("UPDATE accounts SET current_year_deposit = 0.0, last_updated_year = %s WHERE id = %s", (current_year, row[0]))
+    # Annual limit rollover is evaluated dynamically by KST calendar year on read/write
+    # so server startup and deployments never mutate public.accounts silently.
 
     cursor.execute("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS fee_schedule JSONB NOT NULL DEFAULT '{}'::jsonb")
     initialize_usd_ledger(cursor)

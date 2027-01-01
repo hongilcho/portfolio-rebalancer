@@ -1,6 +1,7 @@
 """Private pure planning stages. Ordering, rounding and account rules stay unchanged."""
 from dataclasses import dataclass
 import math
+from logic.account_limits import resolve_account_limit_usage
 
 
 @dataclass(frozen=True)
@@ -169,14 +170,14 @@ def prepare_funding(
         acc_local_krw = float(acc.get('deposit_krw', 0.0))
         acc_local_usd = float(acc.get('deposit_usd', 0.0))
         principal_val = acc_stock_buy_total + acc_local_krw + (acc_local_usd * usd_krw_rate)
-
-        is_exhausted = bool(acc.get('is_limit_exhausted', False))
+        limit_usage = resolve_account_limit_usage(acc, principal_val)
+        is_exhausted = limit_usage["is_limit_exhausted"]
         if is_exhausted:
             remaining_limits[acc_id] = 0.0
         else:
             limit_pref = acc.get('limit_preference', 'ANNUAL')
             limit_val = float(acc.get('annual_limit', 0)) if limit_pref == 'ANNUAL' else float(acc.get('tax_limit', 0))
-            remaining_limits[acc_id] = float('inf') if limit_val <= 0 else max(0.0, limit_val - principal_val)
+            remaining_limits[acc_id] = float('inf') if limit_val <= 0 else max(0.0, limit_val - limit_usage["used_deposit_krw"])
 
     # Planned holdings for IRP risk check
     planned_holdings = {acc['id']: {} for acc in sorted_accounts if acc['account_type'] != 'CMA'}
